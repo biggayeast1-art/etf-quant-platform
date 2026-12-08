@@ -1,0 +1,24 @@
+# 金鑰與環境設定（絕不上傳）
+.env
+.env.*
+!.env.example
+
+# 虛擬環境
+.venv/
+venv/
+
+# 資料（可隨時重新下載）
+data/*
+!data/.gitkeep
+
+# Python 暫存
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# 編輯器與系統檔
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
