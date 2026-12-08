@@ -1,0 +1,25 @@
+﻿ticker,name,category,reason
+SPY,SPDR S&P 500 ETF Trust,美國大盤,全球規模最大、成交最活躍的 ETF；專案預設比較基準
+VOO,Vanguard S&P 500 ETF,美國大盤,與 SPY 追蹤同一指數但費用較低；可比較費用率的長期影響
+VTI,Vanguard Total Stock Market ETF,美國大盤,涵蓋大中小型股的全美股市；與 S&P 500 比較小型股的貢獻
+QQQ,Invesco QQQ Trust,科技／成長,那斯達克 100；台灣投資人最熟悉的成長型 ETF
+VGT,Vanguard Information Technology ETF,科技／成長,純資訊科技類股；比 QQQ 更集中於科技
+VUG,Vanguard Growth ETF,科技／成長,大型成長股；與 VTV 做成長 vs 價值比較
+SMH,VanEck Semiconductor ETF,科技／成長,半導體類股；與台灣產業（台積電）高度相關
+VTV,Vanguard Value ETF,價值,大型價值股；與 VUG 成對比較風格輪動
+IWM,iShares Russell 2000 ETF,小型股,美國小型股最常用的指標
+VB,Vanguard Small-Cap ETF,小型股,另一種小型股指數；與 IWM 比較指數編製差異
+VEA,Vanguard FTSE Developed Markets ETF,已開發國際,美國以外的已開發市場；分散單一市場風險
+EFA,iShares MSCI EAFE ETF,已開發國際,歷史較長的已開發國際 ETF；與 VEA 比較
+VWO,Vanguard FTSE Emerging Markets ETF,新興市場,FTSE 指數（南韓列為已開發市場）
+EEM,iShares MSCI Emerging Markets ETF,新興市場,MSCI 指數；與 VWO 的差異是有趣的比較點
+VT,Vanguard Total World Stock ETF,全球,一檔涵蓋全世界股市
+SCHD,Schwab U.S. Dividend Equity ETF,高股息,台灣存股族討論度高；適合觀察股息預扣稅影響
+VYM,Vanguard High Dividend Yield ETF,高股息,另一種高股息選股方式；與 SCHD 比較
+SHY,iShares 1-3 Year Treasury Bond ETF,美國公債,短期公債；接近現金、波動很低
+IEF,iShares 7-10 Year Treasury Bond ETF,美國公債,中期公債；股債配置常用的債券部位
+TLT,iShares 20+ Year Treasury Bond ETF,美國公債,長期公債；對利率敏感、台灣投資人近年大量買進
+BND,Vanguard Total Bond Market ETF,綜合債券,美國整體債券市場；經典股債配置的債券部分
+LQD,iShares iBoxx $ Investment Grade Corporate Bond ETF,投資等級公司債,與公債比較信用風險溢酬
+GLD,SPDR Gold Shares,黃金,與股債相關性低；觀察避險效果
+VNQ,Vanguard Real Estate ETF,REITs,美國不動產；另一種配息型資產

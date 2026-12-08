@@ -18,11 +18,15 @@ python -m venv .venv
 | 做什麼 | 指令 |
 |---|---|
 | 下載 ETF 價格 | `.venv\Scripts\python -m src.data.prices SPY QQQ VTI` |
+| 列出 ETF 清單 | `.venv\Scripts\python -m src.screener.universe` |
+| 下載清單內全部 ETF 價格 | `.venv\Scripts\python -m src.screener.universe --download` |
 | 下載匯率 | `.venv\Scripts\python -m src.data.fx` |
 | 新台幣報酬（近 10 年） | `.venv\Scripts\python -m src.metrics.returns SPY --years 10` |
 | 跑測試 | `.venv\Scripts\python -m pytest` |
 
 指令開頭的 `.venv\Scripts\python` 代表「用專案虛擬環境裡的 Python」，不需要先啟動虛擬環境。
+
+想增減 ETF：直接編輯 `src/screener/etf_list.csv`。用 Excel 編輯時，存檔類型要選「CSV UTF-8」。
 
 ## 常見問題
 
