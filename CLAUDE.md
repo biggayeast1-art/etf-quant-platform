@@ -34,6 +34,7 @@
 - 啟動虛擬環境：source .venv/bin/activate（Windows：.venv\Scripts\activate）
 - 執行測試：pytest
 - 啟動網站：streamlit run app/main.py
+- 給我的 Windows 指令一律用 .venv\Scripts\python 開頭（我的電腦無法 activate）；新功能的指令補進 docs/USAGE.md 的表格。
 
 ## 金融計算規則（最重要）
 - 回測不可有前視偏誤：任何時點的決策只能用「當時已知」的資料；訊號在 t 日收盤產生，最快 t+1 日成交。

@@ -1,0 +1,35 @@
+# 操作說明
+
+以下指令都在專案資料夾執行（PowerShell；路徑換成你放專案的位置）：
+
+```powershell
+cd "C:\Users\user\Desktop\ETF選股"
+```
+
+## 第一次安裝
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+## 常用指令
+
+| 做什麼 | 指令 |
+|---|---|
+| 下載 ETF 價格 | `.venv\Scripts\python -m src.data.prices SPY QQQ VTI` |
+| 下載匯率 | `.venv\Scripts\python -m src.data.fx` |
+| 新台幣報酬（近 10 年） | `.venv\Scripts\python -m src.metrics.returns SPY --years 10` |
+| 跑測試 | `.venv\Scripts\python -m pytest` |
+
+指令開頭的 `.venv\Scripts\python` 代表「用專案虛擬環境裡的 Python」，不需要先啟動虛擬環境。
+
+## 常見問題
+
+**`.venv\Scripts\activate` 出現「已停用指令碼執行」**
+
+Windows 預設擋下腳本。直接用上面表格的寫法即可，不需要 activate。
+
+**`No module named 'src'`**
+
+不在專案資料夾，先執行最上面的 `cd`。

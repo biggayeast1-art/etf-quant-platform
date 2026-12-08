@@ -29,6 +29,7 @@ pip install -r requirements.txt
 streamlit run app/main.py
 pytest
 ```
+完整指令與常見問題（含 Windows 無法 activate 的解法）見 [docs/USAGE.md](docs/USAGE.md)。
 
 ## 進度
 - [ ] 階段 1：資料層 + ETF 篩選器
