@@ -96,11 +96,21 @@ class MarketView:
     可以看到回測起始日之前的歷史（之後的動能策略需要暖機資料），但絕對看不到 today 之後。
     """
 
-    def __init__(self, market: MarketData, i: int, start_index: int, contribution_tomorrow: bool = False) -> None:
+    def __init__(
+        self,
+        market: MarketData,
+        i: int,
+        start_index: int,
+        contribution_tomorrow: bool = False,
+        expected_contribution_usd: float = 0.0,
+        min_trade_usd: float = 0.0,
+    ) -> None:
         self._market = market
         self._i = i
         self._start = start_index
         self._contribution_tomorrow = contribution_tomorrow
+        self._expected_contribution_usd = expected_contribution_usd
+        self._min_trade_usd = min_trade_usd
 
     @property
     def today(self) -> pd.Timestamp:
@@ -116,6 +126,28 @@ class MarketView:
         return self._contribution_tomorrow
 
     @property
+    def expected_contribution_usd(self) -> float:
+        """明天預計入金的美元金額（估計值，只供決策）：新台幣金額 ÷ (今天已知匯率 × (1 + 換匯價差))。
+        實際入金用成交當下的匯率，會略有不同。明天沒有入金時為 0。"""
+        return self._expected_contribution_usd
+
+    @property
+    def min_trade_usd(self) -> float:
+        """一般下單的最低交易金額（低於此金額的調整引擎不會執行）。策略可用來避免發出做不到的單。"""
+        return self._min_trade_usd
+
+    @property
+    def next_date(self) -> pd.Timestamp | None:
+        """下一個交易日（資料的交易日曆；沒有下一天時為 None）。
+
+        交易所休市日事先公告，知道「明天是哪一天」不涉及未來價格。
+        簡化：少數臨時休市（例如 2012 年颶風 Sandy 停市兩天）事先不可知，這裡等於提前知道了；
+        只影響這幾天的「下一個交易日是否跨月／跨季」判斷，影響極小。
+        """
+        nxt = self._i + 1
+        return self._market.dates[nxt] if nxt < len(self._market.dates) else None
+
+    @property
     def tickers(self) -> tuple[str, ...]:
         return self._market.tickers
 
@@ -125,6 +157,10 @@ class MarketView:
 
     def close(self, ticker: str) -> float:
         return float(self._market.close[ticker][self._i])
+
+    def last_close(self, ticker: str) -> float:
+        """截至今天最近一個有價格的收盤價（今天缺價時往前找；完全沒有則 NaN）。"""
+        return last_valid(self._market.close[ticker], self._i, self._i)[0]
 
 
 def load_market(tickers: list[str], calendar_ticker: str = "SPY") -> MarketData:

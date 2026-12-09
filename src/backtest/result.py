@@ -113,3 +113,20 @@ class BacktestResult:
             "fx_spread_twd": float(self.deposits["fx_cost_twd"].sum()),
             "withholding_tax_twd": float((d["tax_usd"] * d["usd_twd"]).sum()),
         }
+
+    # ---------- 換手率（2-4） ----------
+    def turnover(self) -> dict[str, float]:
+        """年化換手率 = min(買進總額, 賣出總額) ÷ 平均淨值 ÷ 年數（美國共同基金的定義，美元計）。
+
+        取買賣較小的一邊：入金帶來的買進不算換手（只買不賣的入金再平衡換手率為 0）。
+        平均淨值與年數都從第一筆入金日起算（與 TWR 一致）。
+        """
+        start = self.deposits["date"].iloc[0]
+        nav = self.daily.loc[start:, "nav_usd"]
+        t = self.trades
+        buys = float(t.loc[t["side"] == "buy", "value_usd"].sum())
+        sells = float(t.loc[t["side"] == "sell", "value_usd"].sum())
+        years = (nav.index[-1] - start).days / 365.25
+        avg_nav = float(nav.mean())
+        annual = min(buys, sells) / avg_nav / years if years > 0 and avg_nav > 0 else 0.0
+        return {"buys_usd": buys, "sells_usd": sells, "avg_nav_usd": avg_nav, "years": years, "turnover": annual}

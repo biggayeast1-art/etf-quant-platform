@@ -15,6 +15,7 @@
     - 每次入金都記下「入金前一刻」的帳戶價值（持股以成交價估值），讓 TWR 能把當天切成入金前、入金後兩段精確計算。
     - 入金日是事先訂好的計畫，策略在前一天收盤可從 view.contribution_tomorrow 得知，
       所以定期定額策略能在入金當天就用新進來的錢買進（CashBuy）。
+    - CashBuy(to_target=True)（2-4 入金再平衡）：用成交當下的現金與價格，先補低於目標的缺口，只買不賣，用一般手續費。
 
 下單規則：
     - 目標權重以「成交價格」換算成股數；權重的分母是成交前一刻的帳戶淨值
@@ -64,7 +65,7 @@ class _Engine:
         self.cfg = config
         self.pf = Portfolio()
         self.pending_targets: dict[str, float] | None = None
-        self.pending_cash_buy: dict[str, float] | None = None
+        self.pending_cash_buy: tuple[dict[str, float], bool] | None = None  # (權重, to_target)
         self.pending_fresh = False  # 待執行的單是策略剛發出的（True），還是缺價保留下來的舊單（False）
         self.min_trade_dca = config.min_trade_for(config.dca_commission)
         self.contribution_days: set[int] = set()
@@ -270,29 +271,71 @@ class _Engine:
                 del self.pending_reinvest[t]
         self._settle_cash()
 
-    def _execute_cash_buy(self, i: int, weights: dict[str, float]) -> dict[str, float] | None:
-        """用現金照比例買進（定期定額），不賣任何持股；手續費與門檻用 dca_commission。
+    def _execute_cash_buy(
+        self, i: int, order: tuple[dict[str, float], bool]
+    ) -> tuple[dict[str, float], bool] | None:
+        """用現金買進，不賣任何持股。
 
+        一般（to_target=False，定期定額）：現金照比例買，手續費與門檻用 dca_commission，交易原因 "dca"。
+        入金再平衡（to_target=True）：先補低於目標的缺口，手續費與門檻用一般下單，交易原因 "cashflow"。
         任何一檔當天缺價時，整張單保留到下一個交易日（避免比例被打亂；極少發生）。
         低於門檻的不買，現金留著，下次入金時一起買（保守情境下會變成「幾個月才買一次」）。
+        一般模式「全有或全無」：任一檔分到的金額未達門檻（或整數股捨去後為 0 股）就整張單都不買、現金繼續累積。
+        否則多檔時比重大的那檔總是先達門檻、把現金花掉，比重小的那檔永遠買不到
+        （提交前檢查發現：保守情境 60/40 定期定額 10 年完全沒買到 IEF）。
         """
+        weights, to_target = order
         prices = {t: self._exec_price(t, i) for t in weights}
         if any(np.isnan(p) for p in prices.values()):
-            return weights
+            return order
         budget = self.pf.cash_usd
         tickers = sorted(t for t, w in weights.items() if w > 0)
-        values = [budget * weights[t] for t in tickers]
-        scale = self._buy_scale(values, self.cfg.dca_commission)
+        if to_target:
+            values = self._gap_allocation(i, weights, prices, budget, tickers)
+            schedule, min_trade, reason = self.cfg.commission, self.min_trade, "cashflow"
+        else:
+            values = [budget * weights[t] for t in tickers]
+            schedule, min_trade, reason = self.cfg.dca_commission, self.min_trade_dca, "dca"
+        scale = self._buy_scale(values, schedule)
+        orders = []
         for t, value in zip(tickers, values):
             fill = self._fill_price(prices[t], "buy")
             delta = value * scale / fill
             if not self.cfg.fractional:
                 delta = math.floor(delta + EPS)
-            if delta <= EPS or delta * fill < self.min_trade_dca:
-                continue
-            self._buy(i, t, delta, prices[t], "dca", self.cfg.dca_commission)
+            ok = delta > EPS and delta * fill >= min_trade
+            if not ok and not to_target:
+                return None  # 全有或全無：等現金累積到每一檔都達門檻
+            if ok:
+                orders.append((t, delta))
+        for t, delta in orders:
+            self._buy(i, t, delta, prices[t], reason, schedule)
         self._settle_cash()
         return None
+
+    def _gap_allocation(
+        self, i: int, weights: dict[str, float], prices: dict[str, float], cash: float, tickers: list[str]
+    ) -> list[float]:
+        """入金再平衡的現金分配（成交價估值，帳戶總值含現金）。
+
+        總值 N = 現金 + 持股市值；缺口 = max(目標權重 × N − 目前市值, 0)。
+        現金 <= 缺口合計：依缺口比例分配（兩檔時就是全部補給偏低的那檔）；
+        現金 > 缺口合計：先補滿缺口，剩下的照目標權重分配（權重總和 < 1 時其餘留現金）。
+        """
+        mark_day = i - 1 if self.cfg.execution == "next_open" else i
+        value = {}
+        for t in set(self.pf.held()) | set(tickers):
+            price = prices.get(t, np.nan)
+            if np.isnan(price):
+                price = self._mark_price(t, mark_day)
+            value[t] = self.pf.shares.get(t, 0.0) * price
+        total = cash + sum(value.values())
+        gaps = [max(weights[t] * total - value[t], 0.0) for t in tickers]
+        gap_sum = sum(gaps)
+        if gap_sum >= cash:
+            return [cash * g / gap_sum for g in gaps] if gap_sum > 0 else [0.0] * len(tickers)
+        rest = cash - gap_sum
+        return [g + rest * weights[t] for g, t in zip(gaps, tickers)]
 
     def _value_at_execution(self, i: int) -> float:
         """成交那一刻（入金前）的帳戶美元價值：持股用成交價，缺價時用最近已知收盤（開盤時只能用前一天的）。"""
@@ -329,7 +372,14 @@ class _Engine:
 
     # ---------- 4. 策略 ----------
     def _ask_strategy(self, i: int, start_index: int) -> None:
-        view = MarketView(self.m, i, start_index, contribution_tomorrow=(i + 1) in self.contribution_days)
+        tomorrow = (i + 1) in self.contribution_days
+        expected = 0.0
+        if tomorrow:  # 估計值：用今天已知的匯率（實際入金用成交當下的匯率）
+            expected = self.cfg.monthly_contribution_twd / (self.m.fx_close[i] * (1 + self.cfg.fx_spread_buy))
+        view = MarketView(
+            self.m, i, start_index, contribution_tomorrow=tomorrow,
+            expected_contribution_usd=expected, min_trade_usd=self.min_trade,
+        )
         order = self.strategy.on_day(view, self.pf.copy())
         if order is None:
             return
@@ -342,7 +392,7 @@ class _Engine:
             raise ValueError(f"權重必須 >= 0 且總和 <= 1：{weights}")
         # 新指令取代所有待執行的舊單（不論是目標權重還是現金買進）
         if is_cash_buy:
-            self.pending_targets, self.pending_cash_buy = None, weights
+            self.pending_targets, self.pending_cash_buy = None, (weights, order.to_target)
         else:
             for t in self.pf.held():  # 沒列到的持股 = 出清
                 weights.setdefault(t, 0.0)
