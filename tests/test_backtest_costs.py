@@ -1,4 +1,4 @@
-"""2-2 成本與稅的單元測試：手續費、滑價、換匯價差、股息預扣稅、最低交易門檻，全部手算。
+"""成本與稅的單元測試（2-2，2-3 改用 CommissionSchedule）：手續費、滑價、換匯價差、股息預扣稅、最低交易門檻，全部手算。
 
 小市場（見 test_backtest_engine.small_market）：
     AAA 開盤 [10, 10, 11, 11.5, 12]、收盤 [10, 10.5, 11, 12, 12.5]，d3 除息每股 0.5
@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.backtest.config import ZERO_COSTS, BacktestConfig
+from src.backtest.config import CONSERVATIVE_COSTS, CONSERVATIVE_SCHEDULE, ZERO_COSTS, BacktestConfig, CommissionSchedule
 from src.backtest.engine import run_backtest
 from src.backtest.strategy import BuyAndHold
 from tests.test_backtest_engine import DATES, Momentum3, Scheduled, random_market, small_market
@@ -27,7 +27,7 @@ def cfg(**kwargs):
 # ---------- 換匯價差 ----------
 
 def test_fx_spread_on_deposit():
-    r = run_backtest(BuyAndHold("AAA"), small_market(), cfg(fx_spread=0.002))
+    r = run_backtest(BuyAndHold("AAA"), small_market(), cfg(fx_spread_buy=0.002))
     usd = 300_000 / (30 * 1.002)  # = 9,980.04 美元（中間價可換 10,000）
     assert r.deposits["amount_usd"].iloc[0] == pytest.approx(usd)
     assert r.deposits["fx_cost_twd"].iloc[0] == pytest.approx(300_000 - usd * 30)  # ≈ 598.80
@@ -42,7 +42,7 @@ def test_fx_spread_on_deposit():
 
 def test_commission_rate_applies():
     # 10,000 美元全買：v + 0.25% × v = 10,000 → v = 9,975.06，手續費 24.94（> 最低 10）
-    r = run_backtest(BuyAndHold("AAA"), small_market(), cfg(commission_rate=0.0025, commission_min_usd=10))
+    r = run_backtest(BuyAndHold("AAA"), small_market(), cfg(commission=CONSERVATIVE_SCHEDULE))
     v = 10_000 / 1.0025
     assert r.trades["value_usd"].iloc[0] == pytest.approx(v)
     assert r.trades["commission_usd"].iloc[0] == pytest.approx(v * 0.0025)
@@ -53,7 +53,7 @@ def test_commission_rate_applies():
 def test_commission_minimum_applies():
     # 30,000 台幣 = 1,000 美元：0.25% 只有 2.5 美元 < 最低 10 → v = 1,000 − 10 = 990
     r = run_backtest(
-        BuyAndHold("AAA"), small_market(), cfg(initial_capital_twd=30_000, commission_rate=0.0025, commission_min_usd=10)
+        BuyAndHold("AAA"), small_market(), cfg(initial_capital_twd=30_000, commission=CONSERVATIVE_SCHEDULE)
     )
     assert r.trades["value_usd"].iloc[0] == pytest.approx(990)
     assert r.trades["commission_usd"].iloc[0] == pytest.approx(10)
@@ -63,7 +63,7 @@ def test_commission_minimum_applies():
 def test_commission_at_boundary():
     # 成交 4,000 美元時 0.25% 剛好 = 10 美元：兩種算法答案相同。預算 4,010 美元 = 120,300 台幣
     r = run_backtest(
-        BuyAndHold("AAA"), small_market(), cfg(initial_capital_twd=120_300, commission_rate=0.0025, commission_min_usd=10)
+        BuyAndHold("AAA"), small_market(), cfg(initial_capital_twd=120_300, commission=CONSERVATIVE_SCHEDULE)
     )
     assert r.trades["value_usd"].iloc[0] == pytest.approx(4000)
     assert r.trades["commission_usd"].iloc[0] == pytest.approx(10)
@@ -73,7 +73,7 @@ def test_commission_on_reinvest():
     # 第一筆扣了手續費，只買到 9,975.06 / 10 = 997.506 股 → d3 配息 = 997.506 × 0.5 = 498.75
     # d4 再投入：0.25% × 498.75 = 1.25 < 10 → 用最低收費，買 498.75 − 10 = 488.75 美元
     r = run_backtest(
-        BuyAndHold("AAA"), small_market(), cfg(commission_rate=0.0025, commission_min_usd=10, min_trade_usd=0)
+        BuyAndHold("AAA"), small_market(), cfg(commission=CONSERVATIVE_SCHEDULE, min_trade_usd=0)
     )
     dividend = 10_000 / 1.0025 / 10 * 0.5
     assert r.dividends["net_usd"].iloc[0] == pytest.approx(dividend)
@@ -86,7 +86,7 @@ def test_commission_on_reinvest():
 def test_small_full_exit_commission_capped():
     # 只買 5 美元，出清時最低手續費 10 > 賣出金額 → 手續費最多收到等於賣出金額，現金不會變負
     schedule = {"2024-01-02": {"AAA": 0.0005}, "2024-01-04": {}}
-    r = run_backtest(Scheduled(schedule), small_market(), cfg(commission_min_usd=10))
+    r = run_backtest(Scheduled(schedule), small_market(), cfg(commission=CommissionSchedule(min_usd=10)))
     sell = r.trades[r.trades["side"] == "sell"].iloc[0]
     assert sell["commission_usd"] == pytest.approx(sell["value_usd"])
     assert (r.daily["cash_usd"] >= 0).all()
@@ -137,15 +137,20 @@ def test_default_tax_is_30_percent_for_all():
 # ---------- 最低交易門檻 ----------
 
 def test_min_trade_derived_from_costs():
-    assert BacktestConfig().effective_min_trade_usd == pytest.approx(1000)  # 10 ÷ 1%
-    assert BacktestConfig(max_commission_ratio=0.02).effective_min_trade_usd == pytest.approx(500)
-    assert BacktestConfig(commission_min_usd=0).effective_min_trade_usd == 0
-    assert BacktestConfig(min_trade_usd=50).effective_min_trade_usd == 50  # 手動指定覆蓋
+    c = BacktestConfig(**CONSERVATIVE_COSTS)
+    assert c.min_trade_for(c.commission) == pytest.approx(1000)  # 10 ÷ 1%
+    c = BacktestConfig(**CONSERVATIVE_COSTS, max_commission_ratio=0.02)
+    assert c.min_trade_for(c.commission) == pytest.approx(500)
+    c = BacktestConfig()  # 主流預設：無最低收費 → 門檻 0（一般與定期定額都是）
+    assert c.min_trade_for(c.commission) == 0 and c.min_trade_for(c.dca_commission) == 0
+    assert c.min_trade_for(CommissionSchedule(rate=0.001, fixed_usd=2.0)) == pytest.approx(200)  # 每筆固定 2 美元
+    c = BacktestConfig(**{**CONSERVATIVE_COSTS, "min_trade_usd": 50})  # 手動指定覆蓋，兩組都用 50（情境組內已有的欄位要這樣覆寫）
+    assert c.min_trade_for(c.commission) == 50 and c.min_trade_for(c.dca_commission) == 50
 
 
 def test_default_threshold_accumulates_dividend():
     # 預設門檻 1,000 美元：500 美元的配息不再投入，留在現金
-    r = run_backtest(BuyAndHold("AAA"), small_market(), cfg(min_trade_usd=None, commission_min_usd=10))
+    r = run_backtest(BuyAndHold("AAA"), small_market(), cfg(min_trade_usd=None, commission=CommissionSchedule(min_usd=10)))
     assert (r.trades["reason"] == "reinvest").sum() == 0
     assert r.daily["cash_usd"].iloc[4] == pytest.approx(500, rel=1e-3)
 
@@ -188,11 +193,11 @@ def test_invalid_cost_values():
     "execution, dividends, fractional",
     list(itertools.product(["next_open", "next_close"], ["reinvest", "cash"], [True, False])),
 )
-def test_invariants_with_default_costs(execution, dividends, fractional):
+def test_invariants_with_conservative_costs(execution, dividends, fractional):
     market, _ = random_market()
     config = BacktestConfig(
-        initial_capital_twd=3_000_000, execution=execution, dividends=dividends, fractional=fractional
-    )  # 預設保守成本
+        **CONSERVATIVE_COSTS, initial_capital_twd=3_000_000, execution=execution, dividends=dividends, fractional=fractional
+    )
     r = run_backtest(Momentum3(), market, config)
     t = r.trades
     assert len(t) > 10
@@ -256,18 +261,18 @@ def test_reinvest_threshold_uses_trade_value_after_commission():
     # 配息 1,000.50 美元 > 門檻 1,000，但扣 10 美元手續費後只能買 990.50 < 門檻 → 不買，繼續累積
     # （否則手續費 10 / 990.5 = 1.01%，超過 max_commission_ratio 1% 的保證）
     market = small_market(aaa_kwargs={"dividends": [0, 0, 0, 1.003, 0]})
-    r = run_backtest(BuyAndHold("AAA"), market, cfg(commission_rate=0.0025, commission_min_usd=10, min_trade_usd=None))
+    r = run_backtest(BuyAndHold("AAA"), market, cfg(commission=CONSERVATIVE_SCHEDULE, min_trade_usd=None))
     assert r.dividends["net_usd"].iloc[0] > 1000
     assert (r.trades["reason"] == "reinvest").sum() == 0
     assert r.daily["cash_usd"].iloc[4] == pytest.approx(r.dividends["net_usd"].iloc[0])
 
 
 def test_every_trade_commission_within_max_ratio():
-    # 預設成本：除了出清，每筆交易的手續費 / 金額 <= 1%
+    # 保守成本：除了出清，每筆交易的手續費 / 金額 <= 1%
     market, _ = random_market(n=600)
     for strategy, fractional in itertools.product((BuyAndHold("AAA"), Momentum3()), (True, False)):
         # 整數股：捨去後金額變小，門檻要在捨去「之後」檢查（真實 SPY 曾出現 1 股 591 美元付 10 美元）
-        r = run_backtest(strategy, market, BacktestConfig(initial_capital_twd=3_000_000, fractional=fractional))
+        r = run_backtest(strategy, market, BacktestConfig(**CONSERVATIVE_COSTS, initial_capital_twd=3_000_000, fractional=fractional))
         t = r.trades[r.trades["side"] == "buy"]
         assert len(t) > 0
         assert (t["commission_usd"] / t["value_usd"] <= 0.01 + 1e-12).all()
@@ -290,3 +295,55 @@ def test_empty_logs_have_numeric_dtypes():
     assert r.trades.empty and r.dividends.empty
     assert r.dividends["tax_usd"].dtype == float and r.trades["commission_usd"].dtype == float
     assert r.cost_summary()["withholding_tax_twd"] == 0
+
+
+# ---------- 2-3：手續費模型（費率、最低、最高、每筆固定）與情境組 ----------
+
+@pytest.mark.parametrize(
+    "schedule, value, fee",
+    [
+        (CommissionSchedule(rate=0.001), 5_000, 5.0),  # 0.1% × 5,000
+        (CommissionSchedule(rate=0.001), 50, 0.05),  # 無最低收費：小額也只收 0.1%
+        (CommissionSchedule(rate=0.0025, min_usd=10), 1_000, 10.0),  # 2.5 < 最低 10
+        (CommissionSchedule(rate=0.0025, min_usd=10), 8_000, 20.0),  # 20 > 最低 10
+        (CommissionSchedule(rate=0.001, max_usd=1.0), 300, 0.3),  # 0.3 < 上限 1
+        (CommissionSchedule(rate=0.001, max_usd=1.0), 5_000, 1.0),  # 5 → 封頂 1
+        (CommissionSchedule(rate=0.0, fixed_usd=1.99), 5_000, 1.99),  # 每筆固定
+        (CommissionSchedule(rate=0.001, min_usd=3, max_usd=20, fixed_usd=0.5), 1_000, 3.5),  # 1 → 最低 3，+0.5
+        (CommissionSchedule(rate=0.001, min_usd=3, max_usd=20, fixed_usd=0.5), 50_000, 20.5),  # 50 → 上限 20，+0.5
+        (CommissionSchedule(rate=0.0025, min_usd=10), 0, 0.0),  # 沒有成交不收
+    ],
+)
+def test_commission_schedule_fee(schedule, value, fee):
+    assert schedule.fee(value) == pytest.approx(fee)
+
+
+def test_commission_schedule_validation():
+    with pytest.raises(ValueError):
+        CommissionSchedule(rate=0.001, min_usd=10, max_usd=5)  # 最低 > 最高
+    with pytest.raises(ValueError):
+        CommissionSchedule(rate=-0.001)
+    with pytest.raises(TypeError):
+        BacktestConfig(commission=0.001)  # 必須用 CommissionSchedule
+
+
+def test_cost_presets():
+    from src.backtest.config import MAINSTREAM_COSTS
+
+    main = BacktestConfig()  # 預設 = 2026 主流
+    assert main == BacktestConfig(**MAINSTREAM_COSTS)
+    assert main.commission == CommissionSchedule(rate=0.001)
+    assert main.dca_commission == CommissionSchedule(rate=0.001, max_usd=1.0)
+    assert (main.fx_spread_buy, main.fx_spread_sell, main.withholding_tax) == (0.002, 0.002, 0.30)
+    cons = BacktestConfig(**CONSERVATIVE_COSTS)  # 一行切換到保守情境
+    assert cons.commission == cons.dca_commission == CommissionSchedule(rate=0.0025, min_usd=10)
+    assert not BacktestConfig(**ZERO_COSTS).has_costs
+    hash(cons)  # 含 CommissionSchedule 仍可 hash
+
+
+def test_mainstream_small_reinvest_has_no_threshold():
+    # 主流預設無最低收費 → 門檻 0：500 美元配息隔天就再投入，只付 0.1%
+    r = run_backtest(BuyAndHold("AAA"), small_market(), cfg(commission=CommissionSchedule(rate=0.001), min_trade_usd=None))
+    reinvest = r.trades[r.trades["reason"] == "reinvest"].iloc[0]
+    assert reinvest["commission_usd"] == pytest.approx(reinvest["value_usd"] * 0.001)
+    assert reinvest["value_usd"] + reinvest["commission_usd"] == pytest.approx(r.dividends["net_usd"].iloc[0])

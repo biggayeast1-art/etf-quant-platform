@@ -7,19 +7,29 @@
     4. 呼叫策略：只給它截至 t 日的資料（MarketView），產生 t+1 要執行的目標
 第 0 天（起始日）只入金並呼叫策略，第 1 天才可能成交 → 訊號在 t 日收盤產生、最快 t+1 成交。
 
+入金（2-3，定期定額）：
+    - 第 0 天收盤入金 initial_capital_twd（可為 0），用當天已知匯率。
+    - 回測期間內每月第一個交易日入金 monthly_contribution_twd：在成交「之前」入帳，
+      匯率用成交當下已知的最近一筆（開盤成交只能用前一天的，收盤成交可用當天的），扣換匯價差。
+      起始日剛好是月初時，該月的入金在第 0 天收盤入帳（隔天才能買），不會漏掉這個月。
+    - 每次入金都記下「入金前一刻」的帳戶價值（持股以成交價估值），讓 TWR 能把當天切成入金前、入金後兩段精確計算。
+    - 入金日是事先訂好的計畫，策略在前一天收盤可從 view.contribution_tomorrow 得知，
+      所以定期定額策略能在入金當天就用新進來的錢買進（CashBuy）。
+
 下單規則：
     - 目標權重以「成交價格」換算成股數；權重的分母是成交前一刻的帳戶淨值
       （缺價、不能交易的持股以最近收盤價估值）。
     - 先賣後買；賣出所得（扣成本後）可供當天買進。現金不足以支付全部買單「含成本」時，所有買單等比例縮小；
       不允許融資，現金不可為負。
-    - 金額低於最低交易金額（config.effective_min_trade_usd）的買進或部分調整不執行；「全部出清」不論金額一律執行。
+    - 金額低於最低交易金額（config.min_trade_for(該組手續費)）的買進或部分調整不執行；「全部出清」不論金額一律執行。
 
 成本與稅（2-2）：
     - 滑價：買進成交價 = 市價 × (1 + bps)，賣出成交價 = 市價 × (1 − bps)。
-    - 手續費：max(成交金額 × 費率, 最低收費)，每筆買賣（含配息再投入）都收，從現金扣。
+    - 手續費：依 CommissionSchedule（費率、最低、最高、每筆固定），每筆買賣都收，從現金扣。
+      一般下單、配息再投入、調整持股用 config.commission；定期定額買進用 config.dca_commission。
       小額出清時手續費最多收到等於賣出金額（簡化：賣了拿不到錢，但現金不會變負）。
-    - 換匯價差：入金時新台幣換美元，用 匯率 × (1 + 價差) 換，美元變少。
-      新台幣淨值用中間價估值，沒有扣「換回新台幣」的價差。
+    - 換匯價差：入金時新台幣換美元，用 匯率 × (1 + fx_spread_buy) 換，美元變少。
+      新台幣淨值（帳面）用中間價估值；「換回新台幣」的價差 fx_spread_sell 只在計算變現後報酬時扣。
     - 股息預扣稅：除息日入帳 = 股數 × 每股配息 × (1 − 該檔稅率)。
     - 某檔當天沒有成交價（缺價）時，該檔的單保留到下一個有價格的交易日；策略發出新目標就取代舊單。
 
@@ -38,11 +48,11 @@ import math
 import numpy as np
 import pandas as pd
 
-from src.backtest.config import BacktestConfig
+from src.backtest.config import BacktestConfig, CommissionSchedule
 from src.backtest.market import MarketData, MarketView, last_valid
 from src.backtest.portfolio import Portfolio
 from src.backtest.result import DEPOSIT_COLUMNS, DIVIDEND_COLUMNS, TRADE_COLUMNS, BacktestResult
-from src.backtest.strategy import Strategy
+from src.backtest.strategy import CashBuy, Strategy
 
 EPS = 1e-9
 
@@ -54,9 +64,13 @@ class _Engine:
         self.cfg = config
         self.pf = Portfolio()
         self.pending_targets: dict[str, float] | None = None
-        self.pending_fresh = False  # pending_targets 是策略剛發出的（True），還是缺價保留下來的舊單（False）
+        self.pending_cash_buy: dict[str, float] | None = None
+        self.pending_fresh = False  # 待執行的單是策略剛發出的（True），還是缺價保留下來的舊單（False）
+        self.min_trade_dca = config.min_trade_for(config.dca_commission)
+        self.contribution_days: set[int] = set()
+        self._flow_today: tuple[float, float] | None = None  # (入金前一刻的美元價值, 入金用的中間匯率)
         self.pending_reinvest: dict[str, float] = {}
-        self.min_trade = config.effective_min_trade_usd
+        self.min_trade = config.min_trade_for(config.commission)
         self.slip = config.slippage_bps / 10_000
         self.trades: list[dict] = []
         self.deposits: list[dict] = []
@@ -81,10 +95,12 @@ class _Engine:
         """含滑價的成交價：買貴一點、賣便宜一點。"""
         return price * (1 + self.slip) if side == "buy" else price * (1 - self.slip)
 
-    def _buy(self, i: int, ticker: str, shares: float, price: float, reason: str) -> None:
+    def _buy(
+        self, i: int, ticker: str, shares: float, price: float, reason: str, schedule: CommissionSchedule | None = None
+    ) -> None:
         fill = self._fill_price(price, "buy")
         value = shares * fill
-        commission = self.cfg.commission(value)
+        commission = (schedule or self.cfg.commission).fee(value)
         self.pf.shares[ticker] = self.pf.shares.get(ticker, 0.0) + shares
         self.pf.cash_usd -= value + commission
         self._record_trade(i, ticker, "buy", shares, price, fill, commission, reason)
@@ -92,7 +108,7 @@ class _Engine:
     def _sell(self, i: int, ticker: str, shares: float, price: float, reason: str) -> None:
         fill = self._fill_price(price, "sell")
         value = shares * fill
-        commission = min(self.cfg.commission(value), value)  # 手續費最多收到等於賣出金額
+        commission = min(self.cfg.commission.fee(value), value)  # 手續費最多收到等於賣出金額
         self.pf.shares[ticker] = self.pf.shares.get(ticker, 0.0) - shares
         if self.pf.shares[ticker] < EPS:
             self.pf.shares[ticker] = 0.0
@@ -118,25 +134,16 @@ class _Engine:
             }
         )
 
-    def _affordable_value(self, budget: float) -> float:
-        """一筆買單在預算內（含手續費）最多能買多少金額：v + max(v × 費率, 最低收費) <= budget。"""
-        if budget <= 0:
-            return 0.0
-        v = budget / (1 + self.cfg.commission_rate)  # 費率適用的情況
-        if v * self.cfg.commission_rate >= self.cfg.commission_min_usd:
-            return v
-        return max(budget - self.cfg.commission_min_usd, 0.0)  # 最低收費適用的情況
-
-    def _buy_scale(self, values: list[float]) -> float:
+    def _buy_scale(self, values: list[float], schedule: CommissionSchedule, cash: float | None = None) -> float:
         """所有買單同比例縮小的最大比例 s（0～1），使 Σ(s × 金額 + 手續費) <= 現金。
 
-        手續費有最低收費，總成本和 s 不是比例關係，沒有簡單公式；但總成本隨 s 遞增，
+        手續費有最低、最高收費與固定金額，總成本和 s 不是比例關係，沒有簡單公式；但總成本隨 s 遞增，
         所以用二分搜尋：每次把範圍砍半，60 次後誤差小於 1e-18，結果固定、可重現。
         """
         def total(s: float) -> float:
-            return sum(s * v + self.cfg.commission(s * v) for v in values)
+            return sum(s * v + schedule.fee(s * v) for v in values)
 
-        cash = self.pf.cash_usd
+        cash = self.pf.cash_usd if cash is None else cash
         if total(1.0) <= cash:
             return 1.0
         lo, hi = 0.0, 1.0
@@ -224,7 +231,7 @@ class _Engine:
                 self._sell(i, t, -delta, prices[t], "target")
 
         buys = [(t, d) for t, d in orders if d > 0]
-        scale = self._buy_scale([d * self._fill_price(prices[t], "buy") for t, d in buys])
+        scale = self._buy_scale([d * self._fill_price(prices[t], "buy") for t, d in buys], self.cfg.commission)
         for t, delta in buys:
             delta *= scale
             if not self.cfg.fractional:
@@ -246,7 +253,8 @@ class _Engine:
             if np.isnan(price) or amount < EPS:
                 continue  # 缺價：保留到下一個有價格的交易日
             # 再投入金額（含手續費）不超過累積的配息，也不超過現金
-            value = self._affordable_value(min(amount, self.pf.cash_usd))
+            budget = min(amount, self.pf.cash_usd)
+            value = budget * self._buy_scale([budget], self.cfg.commission, cash=budget)
             fill = self._fill_price(price, "buy")
             delta = value / fill
             if not self.cfg.fractional:
@@ -262,6 +270,41 @@ class _Engine:
                 del self.pending_reinvest[t]
         self._settle_cash()
 
+    def _execute_cash_buy(self, i: int, weights: dict[str, float]) -> dict[str, float] | None:
+        """用現金照比例買進（定期定額），不賣任何持股；手續費與門檻用 dca_commission。
+
+        任何一檔當天缺價時，整張單保留到下一個交易日（避免比例被打亂；極少發生）。
+        低於門檻的不買，現金留著，下次入金時一起買（保守情境下會變成「幾個月才買一次」）。
+        """
+        prices = {t: self._exec_price(t, i) for t in weights}
+        if any(np.isnan(p) for p in prices.values()):
+            return weights
+        budget = self.pf.cash_usd
+        tickers = sorted(t for t, w in weights.items() if w > 0)
+        values = [budget * weights[t] for t in tickers]
+        scale = self._buy_scale(values, self.cfg.dca_commission)
+        for t, value in zip(tickers, values):
+            fill = self._fill_price(prices[t], "buy")
+            delta = value * scale / fill
+            if not self.cfg.fractional:
+                delta = math.floor(delta + EPS)
+            if delta <= EPS or delta * fill < self.min_trade_dca:
+                continue
+            self._buy(i, t, delta, prices[t], "dca", self.cfg.dca_commission)
+        self._settle_cash()
+        return None
+
+    def _value_at_execution(self, i: int) -> float:
+        """成交那一刻（入金前）的帳戶美元價值：持股用成交價，缺價時用最近已知收盤（開盤時只能用前一天的）。"""
+        mark_day = i - 1 if self.cfg.execution == "next_open" else i
+        value = self.pf.cash_usd
+        for t in self.pf.held():
+            price = self._exec_price(t, i)
+            if np.isnan(price):
+                price = self._mark_price(t, mark_day)
+            value += self.pf.shares[t] * price
+        return value
+
     # ---------- 3. 記錄 ----------
     def _record_day(self, i: int) -> None:
         mark = {t: self._mark_price(t, i) for t in self.pf.held()}
@@ -276,31 +319,44 @@ class _Engine:
                 "nav_usd": nav,
                 "usd_twd": fx,
                 "nav_twd": nav * fx,
+                # 入金日才有：入金前一刻的美元價值、入金用的中間匯率（TWR 精確切段用）
+                "pre_flow_usd": self._flow_today[0] if self._flow_today else np.nan,
+                "flow_fx": self._flow_today[1] if self._flow_today else np.nan,
             }
         )
+        self._flow_today = None
         self.positions.append({"date": self.m.dates[i], **{t: self.pf.shares[t] for t in self.pf.held()}})
 
     # ---------- 4. 策略 ----------
     def _ask_strategy(self, i: int, start_index: int) -> None:
-        view = MarketView(self.m, i, start_index)
-        targets = self.strategy.on_day(view, self.pf.copy())
-        if targets is None:
+        view = MarketView(self.m, i, start_index, contribution_tomorrow=(i + 1) in self.contribution_days)
+        order = self.strategy.on_day(view, self.pf.copy())
+        if order is None:
             return
-        targets = {t.upper(): float(w) for t, w in targets.items()}
-        unknown = [t for t in targets if t not in self.m.frames]
+        is_cash_buy = isinstance(order, CashBuy)
+        weights = {t.upper(): float(w) for t, w in (order.weights if is_cash_buy else order).items()}
+        unknown = [t for t in weights if t not in self.m.frames]
         if unknown:
             raise ValueError(f"策略要求的代號沒有價格資料：{unknown}")
-        if any(w < 0 for w in targets.values()) or sum(targets.values()) > 1 + EPS:
-            raise ValueError(f"目標權重必須 >= 0 且總和 <= 1：{targets}")
-        for t in self.pf.held():  # 沒列到的持股 = 出清
-            targets.setdefault(t, 0.0)
-        self.pending_targets = targets
+        if any(w < 0 for w in weights.values()) or sum(weights.values()) > 1 + EPS:
+            raise ValueError(f"權重必須 >= 0 且總和 <= 1：{weights}")
+        # 新指令取代所有待執行的舊單（不論是目標權重還是現金買進）
+        if is_cash_buy:
+            self.pending_targets, self.pending_cash_buy = None, weights
+        else:
+            for t in self.pf.held():  # 沒列到的持股 = 出清
+                weights.setdefault(t, 0.0)
+            self.pending_targets, self.pending_cash_buy = weights, None
         self.pending_fresh = True
 
     # ---------- 入金 ----------
-    def _deposit(self, i: int, amount_twd: float, fx: float) -> None:
+    def _deposit(self, i: int, amount_twd: float, fx: float, value_before: float) -> None:
         """新台幣換美元：銀行賣美元給你的價格較高 → 用 匯率 × (1 + 價差) 換，同樣的新台幣換到較少美元。"""
-        rate = fx * (1 + self.cfg.fx_spread)
+        if np.isnan(fx):
+            raise ValueError(f"{self.m.dates[i].date()} 入金時沒有可用的匯率")
+        if self._flow_today is None:  # 同一天多筆入金：以第一筆之前的價值為準
+            self._flow_today = (value_before, fx)
+        rate = fx * (1 + self.cfg.fx_spread_buy)
         usd = amount_twd / rate
         self.pf.cash_usd += usd
         self.deposits.append(
@@ -317,22 +373,35 @@ class _Engine:
     # ---------- 主迴圈 ----------
     def run(self) -> BacktestResult:
         i0, i1 = self.m.index_range(self.cfg.start, self.cfg.end)
+        if self.cfg.monthly_contribution_twd > 0:
+            months = self.m.dates.to_period("M")
+            self.contribution_days = {i for i in range(i0 + 1, i1 + 1) if months[i] != months[i - 1]}
+            # 資料第一天無法判斷是不是月初（之前沒有交易日可比），保守視為不是
+            starts_month = i0 > 0 and months[i0] != months[i0 - 1]
+        else:
+            starts_month = False
 
-        # 第 0 天：以新台幣入金，用當天已知匯率（紐約中午）換成美元
-        fx0 = self.m.fx_close[i0]
-        if np.isnan(fx0):
-            raise ValueError(f"起始日 {self.m.dates[i0].date()} 沒有可用的匯率")
-        self._deposit(i0, self.cfg.initial_capital_twd, fx0)
+        # 第 0 天：以新台幣入金，用當天已知匯率（紐約中午，收盤時已知）換成美元
+        if self.cfg.initial_capital_twd > 0:
+            self._deposit(i0, self.cfg.initial_capital_twd, self.m.fx_close[i0], 0.0)
+        if starts_month:  # 起始日就是月初：這個月的定期定額在第 0 天收盤入帳
+            self._deposit(i0, self.cfg.monthly_contribution_twd, self.m.fx_close[i0], 0.0)
         self._record_day(i0)
         self._ask_strategy(i0, i0)
 
         for i in range(i0 + 1, i1 + 1):
             new_reinvest = self._process_dividends(i)
+            if i in self.contribution_days:  # 入金在成交之前，當天就能買
+                fx = self.m.execution_fx(i, self.cfg.execution)
+                self._deposit(i, self.cfg.monthly_contribution_twd, fx, self._value_at_execution(i))
             fresh = self.pending_fresh
+            if fresh and (self.pending_targets is not None or self.pending_cash_buy is not None):
+                # 策略「新」指令優先：目標權重的分母、現金買進的預算都已含配息現金
+                self.pending_reinvest.clear()
+                self.pending_fresh = False
+            if self.pending_cash_buy is not None:
+                self.pending_cash_buy = self._execute_cash_buy(i, self.pending_cash_buy)
             if self.pending_targets is not None:
-                if fresh:
-                    self.pending_reinvest.clear()  # 策略「新」目標優先（分母已含配息現金）
-                    self.pending_fresh = False
                 leftover = self._execute_targets(i, self.pending_targets)
                 self.pending_targets = leftover or None
             # 只剩缺價保留的舊單時，配息再投入照常執行，不可被一張卡住的單永遠擋住
@@ -350,7 +419,10 @@ class _Engine:
         trades = _log_frame(self.trades, TRADE_COLUMNS)
         dividends = _log_frame(self.dividend_log, DIVIDEND_COLUMNS)
         deposits = _log_frame(self.deposits, DEPOSIT_COLUMNS)
-        return BacktestResult(self.strategy.name, self.cfg, daily, positions, trades, dividends, deposits)
+        final_prices = {t: self._mark_price(t, i1) for t in self.pf.held()}
+        return BacktestResult(
+            self.strategy.name, self.cfg, daily, positions, trades, dividends, deposits, final_prices
+        )
 
 
 def _log_frame(rows: list[dict], columns: list[str]) -> pd.DataFrame:
@@ -367,3 +439,18 @@ def _log_frame(rows: list[dict], columns: list[str]) -> pd.DataFrame:
 def run_backtest(strategy: Strategy, market: MarketData, config: BacktestConfig | None = None) -> BacktestResult:
     """執行回測。每次呼叫都從全新的帳戶開始，同一組輸入重跑結果完全相同。"""
     return _Engine(strategy, market, config or BacktestConfig()).run()
+
+
+def compare(strategies: list[Strategy], market: MarketData, config: BacktestConfig) -> dict[str, BacktestResult]:
+    """用「同一份設定」跑多個策略（例如策略 vs SPY 定期定額基準）。
+
+    現金流屬於設定，所以每個策略的入金日期、金額、匯率在結構上必定相同；這裡再檢查一次。
+    比較期間從第一筆入金日開始（各結果的 metrics() 本來就從第一筆入金日起算）。
+    """
+    results = {s.name: run_backtest(s, market, config) for s in strategies}
+    if len(results) != len(strategies):
+        raise ValueError("策略名稱重複")
+    first = next(iter(results.values())).deposits
+    for name, result in results.items():
+        pd.testing.assert_frame_equal(result.deposits, first, obj=f"{name} 的入金紀錄")
+    return results

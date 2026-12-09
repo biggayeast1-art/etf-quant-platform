@@ -25,7 +25,8 @@ python -m venv .venv
 | 新台幣報酬（近 10 年） | `.venv\Scripts\python -m src.metrics.returns SPY --years 10` |
 | 績效指標（年化報酬、波動、最大回撤） | `.venv\Scripts\python -m src.metrics.performance SPY QQQ --years 10` |
 | 回測對帳：買進持有 vs adj_close（成本 0、稅 0） | `.venv\Scripts\python -m src.backtest.reconcile SPY --years 10` |
-| 成本拆解：無成本 vs 保守成本的新台幣報酬 | `.venv\Scripts\python -m src.backtest.cost_report SPY QQQ --years 10` |
+| 成本拆解：無成本 vs 主流／保守成本的新台幣報酬 | `.venv\Scripts\python -m src.backtest.cost_report SPY QQQ --years 10` |
+| 定期定額：TWR、XIRR（帳面／變現後）、買進次數、閒置現金 | `.venv\Scripts\python -m src.backtest.dca_report SPY QQQ --years 10` |
 | 啟動篩選器網頁 | `.venv\Scripts\python -m streamlit run app/main.py`（瀏覽器開 http://localhost:8501，關閉按 Ctrl+C） |
 | 跑測試 | `.venv\Scripts\python -m pytest` |
 

@@ -70,6 +70,36 @@ macOS／Linux 把 `.venv\Scripts\python` 換成 `.venv/bin/python`。完整指�
 - ETF 清單以「今天仍存在、規模夠大」挑選，有**倖存者偏差**。
 - 比較期間的結束日受匯率資料限制，通常比最新股價早幾天。
 
+## 如何換成自己券商的實際費率
+
+回測預設使用「2026 年台灣複委託主流優惠」的假設：
+
+| 項目 | 主流（預設） | 保守情境 |
+|---|---|---|
+| 一般下單手續費 | 0.1%，無最低收費 | 0.25%，最低 10 美元 |
+| 定期定額手續費 | 0.1%，每筆最高 1 美元 | 0.25%，最低 10 美元 |
+| 滑價 | 每邊 0.05% | 同左 |
+| 換匯價差（買進／賣出美元） | 各 0.2% | 同左 |
+| 股息預扣稅 | 30%（可逐檔覆寫） | 同左 |
+
+**注意：台灣券商的許多優惠是限時活動**（例如新戶、期間限定的低費率或定期定額免最低收費），到期後可能回到牌告費率。請以自己券商目前的實際收費為準，回測前先確認。
+
+手續費用 `CommissionSchedule` 表達：費率、最低收費、最高收費（上限）、每筆固定金額，四者都可設定。例如某券商「一般下單 0.15%、最低 3 美元；定期定額每筆固定 0.5 美元」：
+
+```python
+from src.backtest.config import BacktestConfig, CommissionSchedule, CONSERVATIVE_COSTS
+
+my_broker = BacktestConfig(
+    commission=CommissionSchedule(rate=0.0015, min_usd=3.0),
+    dca_commission=CommissionSchedule(rate=0.0, fixed_usd=0.5),
+    fx_spread_buy=0.0015,          # 換匯價差也依自己的銀行調整
+    withholding_tax_by_ticker={"BND": 0.0},  # 例如券商對債券 ETF 的利息相關配息免扣
+)
+conservative = BacktestConfig(**CONSERVATIVE_COSTS)  # 一行切換到保守情境
+```
+
+最低交易門檻會自動由「最低收費＋每筆固定金額」推算（確保手續費不超過交易金額 1%）。要覆寫情境組裡已有的欄位，寫成 `BacktestConfig(**{**CONSERVATIVE_COSTS, "min_trade_usd": 200})`。
+
 ## 專案結構
 ```
 src/data/           資料抓取與清理（價格、匯率、一次更新全部）

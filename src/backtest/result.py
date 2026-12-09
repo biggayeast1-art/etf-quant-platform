@@ -1,12 +1,22 @@
-"""回測結果：每日淨值、持股、交易紀錄、配息紀錄、入金紀錄，以及完整設定（可重現）。"""
+"""回測結果：每日淨值、持股、交易紀錄、配息紀錄、入金紀錄，以及完整設定（可重現）。
+
+報酬怎麼算（2-3）：
+    - 有資金進出，所以統一用 TWR（單位淨值）算總報酬、年化、波動、回撤，期間從第一筆入金日開始；
+      XIRR 另外列出（src/metrics/cashflow.py 有完整說明）。
+    - 新台幣：入金以「投入的新台幣」計，換匯價差會反映在報酬裡。
+      美元：入金以「換到的美元」計，換匯價差是新台幣這一側才有的成本，不影響美元報酬。
+    - 帳面 vs 變現後：帳面淨值用收盤價、中間匯率估值；變現後假設期末全部賣出，
+      扣賣出手續費（一般下單）、滑價，以及換回新台幣的匯差（fx_spread_sell）。
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pandas as pd
 
 from src.backtest.config import BacktestConfig
+from src.metrics.cashflow import twr_metrics, unit_values, xirr
 
 TRADE_COLUMNS = [
     "date", "ticker", "side", "shares", "price", "fill_price", "value_usd",
@@ -17,6 +27,7 @@ DIVIDEND_COLUMNS = [
     "tax_rate", "usd_twd", "reinvested_shares",
 ]
 DEPOSIT_COLUMNS = ["date", "amount_twd", "usd_twd", "rate_used", "amount_usd", "fx_cost_twd"]
+CURRENCY_COLUMNS = {"USD": ("nav_usd", "amount_usd"), "TWD": ("nav_twd", "amount_twd")}
 
 
 @dataclass
@@ -25,25 +36,74 @@ class BacktestResult:
     config: BacktestConfig
     daily: pd.DataFrame  # index=date：cash_usd、holdings_usd、nav_usd、usd_twd、nav_twd
     positions: pd.DataFrame  # index=date，每欄一檔的股數（收盤後）
-    trades: pd.DataFrame  # TRADE_COLUMNS
+    trades: pd.DataFrame  # TRADE_COLUMNS；reason：target／reinvest／dca
     dividends: pd.DataFrame  # DIVIDEND_COLUMNS
     deposits: pd.DataFrame  # DEPOSIT_COLUMNS
+    final_prices: dict[str, float] = field(default_factory=dict)  # 最後一天的收盤估值價（變現用）
+
+    # ---------- 基本 ----------
+    def _columns(self, currency: str) -> tuple[str, str]:
+        if currency not in CURRENCY_COLUMNS:
+            raise ValueError(f"currency 必須是 USD 或 TWD，收到 {currency!r}")
+        return CURRENCY_COLUMNS[currency]
+
+    def flows(self, currency: str = "TWD") -> pd.Series:
+        """每筆入金（新台幣或換到的美元），index 為入金日。"""
+        _, amount = self._columns(currency)
+        return self.deposits.set_index("date")[amount]
+
+    def nav(self, currency: str = "TWD") -> pd.Series:
+        col, _ = self._columns(currency)
+        return self.daily[col]
+
+    @property
+    def total_invested_twd(self) -> float:
+        return float(self.deposits["amount_twd"].sum())
+
+    # ---------- TWR（單位淨值） ----------
+    def pre_flow(self, currency: str = "TWD") -> pd.Series:
+        """入金那一刻（入金前）的帳戶價值；新台幣用入金時的中間匯率換算。"""
+        pre = self.daily["pre_flow_usd"].dropna()
+        return pre if currency == "USD" else pre * self.daily["flow_fx"].reindex(pre.index)
+
+    def unit_values(self, currency: str = "TWD") -> pd.Series:
+        return unit_values(self.nav(currency).dropna(), self.flows(currency), self.pre_flow(currency))
+
+    def metrics(self, currency: str = "TWD") -> dict:
+        """TWR 總報酬、年化、波動、最大回撤（皆從單位淨值算，期間從第一筆入金日起）。"""
+        return twr_metrics(self.nav(currency).dropna(), self.flows(currency), self.pre_flow(currency))
 
     def total_return(self, currency: str = "USD") -> float:
-        """單筆投入的總報酬（2-3 加入定期定額後改用 TWR／XIRR）。
+        """時間加權總報酬（TWR）。單筆投入時就等於「期末 ÷ 投入 − 1」。"""
+        return self.metrics(currency)["twr"]
 
-        TWD：以「投入的新台幣本金」為基準，所以換匯價差會反映在報酬裡。
-        USD：以「換到的美元」為基準；換匯價差是新台幣這一側才有的成本，不影響美元報酬。
-        """
-        if len(self.deposits) != 1:
-            raise NotImplementedError("有多筆入金時請用 TWR／XIRR（2-3）")
-        if currency == "TWD":
-            nav = self.daily["nav_twd"].dropna()
-            return float(nav.iloc[-1] / self.deposits["amount_twd"].iloc[0] - 1)
+    # ---------- 變現 ----------
+    def liquidation_value(self, currency: str = "TWD") -> float:
+        """期末全部賣出後實拿：每檔扣滑價與賣出手續費（一般下單），新台幣再扣換回的匯差。"""
+        cfg = self.config
+        usd = float(self.daily["cash_usd"].iloc[-1])
+        last = self.positions.iloc[-1] if not self.positions.empty else pd.Series(dtype=float)
+        for ticker, shares in last.items():
+            if shares <= 0:
+                continue
+            value = shares * self.final_prices[ticker] * (1 - cfg.slippage_bps / 10_000)
+            usd += value - min(cfg.commission.fee(value), value)
         if currency == "USD":
-            return float(self.daily["nav_usd"].iloc[-1] / self.deposits["amount_usd"].iloc[0] - 1)
-        raise ValueError(f"currency 必須是 USD 或 TWD，收到 {currency!r}")
+            return usd
+        self._columns(currency)
+        return usd * float(self.daily["usd_twd"].iloc[-1]) * (1 - cfg.fx_spread_sell)
 
+    # ---------- XIRR ----------
+    def xirr(self, currency: str = "TWD", liquidate: bool = False) -> float:
+        """金額加權年報酬率。liquidate=False 為帳面（期末淨值）；True 為變現後（扣賣出成本與換回匯差）。"""
+        flows = self.flows(currency)
+        end_date = self.daily.index[-1]
+        end_value = self.liquidation_value(currency) if liquidate else float(self.nav(currency).iloc[-1])
+        dates = list(flows.index) + [end_date]
+        amounts = list(-flows.to_numpy()) + [end_value]
+        return xirr(dates, amounts)
+
+    # ---------- 成本 ----------
     def cost_summary(self) -> dict[str, float]:
         """各項成本合計，以新台幣計（各筆用發生當時的匯率換算）。"""
         t, d = self.trades, self.dividends

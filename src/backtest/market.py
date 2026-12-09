@@ -96,10 +96,11 @@ class MarketView:
     可以看到回測起始日之前的歷史（之後的動能策略需要暖機資料），但絕對看不到 today 之後。
     """
 
-    def __init__(self, market: MarketData, i: int, start_index: int) -> None:
+    def __init__(self, market: MarketData, i: int, start_index: int, contribution_tomorrow: bool = False) -> None:
         self._market = market
         self._i = i
         self._start = start_index
+        self._contribution_tomorrow = contribution_tomorrow
 
     @property
     def today(self) -> pd.Timestamp:
@@ -108,6 +109,11 @@ class MarketView:
     @property
     def is_first_day(self) -> bool:
         return self._i == self._start
+
+    @property
+    def contribution_tomorrow(self) -> bool:
+        """下一個交易日是否有入金（帳戶的入金計畫事先就訂好，像券商定期定額的扣款日，不涉及未來價格）。"""
+        return self._contribution_tomorrow
 
     @property
     def tickers(self) -> tuple[str, ...]:
