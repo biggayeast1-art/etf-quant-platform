@@ -1,0 +1,142 @@
+"""回測用的市場資料：價格、配息、匯率，全部對齊到同一份交易日曆。
+
+MarketData  引擎看得到全部資料（它需要知道每天的成交價）。
+MarketView  交給策略的「唯讀視窗」：只看得到截至今天的資料，結構上拿不到未來。
+
+設計重點：
+    - 交易日曆以 SPY 的交易日為準（PLAN 設計決定），其他 ETF 對到這份日曆，缺的日子為 NaN（中途缺價）。
+    - 用原始價格 open／close（yfinance 已回溯做分割調整）＋ dividends，不用 adj_close。
+      stock_splits 欄位刻意不讀：價格與配息都已調整過，再處理一次股數會被重複調整。
+    - 結束日 = min(匯率最後一天, 日曆最後一天)，與篩選器相同。
+    - 匯率兩種「已知」版本（FRED 是紐約中午報價）：
+        fx_close[i]   = t 日或之前最近的匯率；16:00 收盤時已知 → next_close 成交、收盤估值使用
+        fx_before[i]  = t 日「之前」最近的匯率；09:30 開盤時當天中午的匯率還沒出來 → next_open 成交使用
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from src.data.fx import align_fx_to_dates
+
+PRICE_COLUMNS = ("open", "close", "dividends")
+
+
+def _align_to_calendar(df: pd.DataFrame, calendar: pd.DatetimeIndex) -> pd.DataFrame:
+    missing = [c for c in PRICE_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"價格資料缺少欄位：{missing}")
+    df = df.sort_index()
+    out = df[["open", "close"]].reindex(calendar)
+
+    # 配息：除息日若不在日曆上（極少見），歸到下一個交易日，不可默默丟掉；
+    # 日曆開始之前的配息則丟掉（否則 searchsorted 會把它們全部堆到第一天）
+    divs = df["dividends"].fillna(0.0)
+    divs = divs[(divs > 0) & (divs.index >= calendar[0])]
+    out["dividends"] = 0.0
+    if not divs.empty:
+        pos = calendar.searchsorted(divs.index)  # 第一個 >= 除息日的交易日
+        keep = pos < len(calendar)
+        sums = pd.Series(divs.to_numpy()[keep]).groupby(pos[keep]).sum()
+        out.iloc[sums.index.to_numpy(), out.columns.get_loc("dividends")] = sums.to_numpy()
+    return out
+
+
+class MarketData:
+    def __init__(
+        self,
+        prices: dict[str, pd.DataFrame],
+        fx: pd.Series,
+        calendar_ticker: str = "SPY",
+    ) -> None:
+        if calendar_ticker not in prices:
+            raise ValueError(f"交易日曆用的 {calendar_ticker} 不在價格資料中")
+        fx = fx.dropna()
+        if fx.empty:
+            raise ValueError("沒有匯率資料")
+
+        calendar = pd.DatetimeIndex(prices[calendar_ticker]["close"].dropna().index).sort_values()
+        calendar = calendar[calendar <= fx.index.max()]
+        if len(calendar) < 2:
+            raise ValueError("交易日不足兩天，無法回測")
+        self.dates = calendar
+        self.calendar_ticker = calendar_ticker
+
+        self.frames = {t.upper(): _align_to_calendar(df, calendar) for t, df in prices.items()}
+        self.tickers = tuple(sorted(self.frames))
+        # numpy 陣列給引擎逐日讀取（比每天用 .loc 快很多）
+        self.open = {t: f["open"].to_numpy(float) for t, f in self.frames.items()}
+        self.close = {t: f["close"].to_numpy(float) for t, f in self.frames.items()}
+        self.dividends = {t: f["dividends"].to_numpy(float) for t, f in self.frames.items()}
+
+        self.fx_close = align_fx_to_dates(fx, calendar)["usd_twd"].to_numpy(float)
+        # 往前一個日曆天再找「當天或之前」= 嚴格早於 t 日的匯率
+        self.fx_before = align_fx_to_dates(fx, calendar - pd.Timedelta(days=1))["usd_twd"].to_numpy(float)
+
+    def index_range(self, start: str | None, end: str | None) -> tuple[int, int]:
+        """回測期間在日曆上的 (起始位置, 結束位置)，兩端都包含。起始日為第一個 >= start 的交易日。"""
+        i0 = 0 if start is None else int(self.dates.searchsorted(pd.Timestamp(start)))
+        i1 = len(self.dates) - 1 if end is None else int(self.dates.searchsorted(pd.Timestamp(end), side="right")) - 1
+        if i0 >= len(self.dates) or i1 - i0 < 1:
+            raise ValueError(f"期間 {start} ~ {end} 內的交易日不足兩天")
+        return i0, i1
+
+    def execution_price(self, ticker: str, i: int, execution: str) -> float:
+        return (self.open if execution == "next_open" else self.close)[ticker][i]
+
+    def execution_fx(self, i: int, execution: str) -> float:
+        """成交當下已知的匯率：開盤只能用前一天以前的，收盤可用當天的。"""
+        return self.fx_before[i] if execution == "next_open" else self.fx_close[i]
+
+
+class MarketView:
+    """策略看到的唯讀視窗：只包含截至 today（第 i 個交易日收盤）的資料。
+
+    可以看到回測起始日之前的歷史（之後的動能策略需要暖機資料），但絕對看不到 today 之後。
+    """
+
+    def __init__(self, market: MarketData, i: int, start_index: int) -> None:
+        self._market = market
+        self._i = i
+        self._start = start_index
+
+    @property
+    def today(self) -> pd.Timestamp:
+        return self._market.dates[self._i]
+
+    @property
+    def is_first_day(self) -> bool:
+        return self._i == self._start
+
+    @property
+    def tickers(self) -> tuple[str, ...]:
+        return self._market.tickers
+
+    def history(self, ticker: str) -> pd.DataFrame:
+        """截至今天的 open／close／dividends（複本，策略改了也不影響引擎）。"""
+        return self._market.frames[ticker].iloc[: self._i + 1].copy()
+
+    def close(self, ticker: str) -> float:
+        return float(self._market.close[ticker][self._i])
+
+
+def load_market(tickers: list[str], calendar_ticker: str = "SPY") -> MarketData:
+    """從本地快取（沒有就下載）載入價格與匯率。"""
+    from src.data.fx import get_fx
+    from src.data.prices import get_prices
+
+    names = sorted({t.upper() for t in tickers} | {calendar_ticker})
+    prices = {t: get_prices(t) for t in names}
+    return MarketData(prices, get_fx(), calendar_ticker=calendar_ticker)
+
+
+def last_valid(values: np.ndarray, i: int, max_back: int) -> tuple[float, int]:
+    """往回找最近一個非 NaN 的值，回傳 (值, 往回了幾天)。超過 max_back 天回傳 (NaN, 天數)。"""
+    for back in range(max_back + 1):
+        j = i - back
+        if j < 0:
+            break
+        if not np.isnan(values[j]):
+            return float(values[j]), back
+    return float("nan"), max_back + 1
