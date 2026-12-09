@@ -17,7 +17,7 @@ import argparse
 
 import pandas as pd
 
-from src.backtest.config import BacktestConfig
+from src.backtest.config import ZERO_COSTS, BacktestConfig
 from src.backtest.engine import run_backtest
 from src.backtest.market import MarketData, load_market
 from src.backtest.strategy import BuyAndHold
@@ -41,7 +41,7 @@ def reconcile(ticker: str, years: int, market: MarketData | None = None, adj_clo
 
     rows = []
     for label, overrides in SCENARIOS:
-        config = BacktestConfig(start=str(start.date()), **overrides)
+        config = BacktestConfig(start=str(start.date()), **{**ZERO_COSTS, **overrides})
         result = run_backtest(BuyAndHold(ticker), market, config)
         nav = result.daily["nav_usd"].iloc[1:]  # 第 1 天收盤起持有
         base = adj.reindex(nav.index)

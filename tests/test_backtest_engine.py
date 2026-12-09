@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.backtest.config import BacktestConfig
+from src.backtest.config import ZERO_COSTS, BacktestConfig
 from src.backtest.engine import run_backtest
 from src.backtest.market import MarketData
 from src.backtest.strategy import BuyAndHold
@@ -54,7 +54,8 @@ class Scheduled:
 
 
 def cfg(**kwargs):
-    base = dict(initial_capital_twd=300_000, min_trade_usd=0.0)  # 300,000 / 30 = 10,000 美元
+    # 2-1 的測試全部在「成本 0、稅 0、門檻 0」下進行；成本的測試在 test_backtest_costs.py
+    base = dict(initial_capital_twd=300_000, **ZERO_COSTS)  # 300,000 / 30 = 10,000 美元
     base.update(kwargs)
     return BacktestConfig(**base)
 
@@ -196,9 +197,7 @@ def test_missing_close_uses_last_close_then_errors():
         run_backtest(BuyAndHold("BBB"), market, cfg(max_missing_days=0))
 
 
-def test_costs_not_yet_supported():
-    with pytest.raises(NotImplementedError):
-        BacktestConfig(withholding_tax=0.3)
+def test_invalid_config_rejected():
     with pytest.raises(ValueError):
         BacktestConfig(execution="tomorrow")
 
