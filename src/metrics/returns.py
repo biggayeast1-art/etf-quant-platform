@@ -23,7 +23,7 @@
     所以價格的漲跌不會遺失，累積報酬仍然等於「期末 / 期初 − 1」。
 
 執行方式（在專案根目錄）：
-    python -m src.metrics.returns SPY --years 10
+    .venv\\Scripts\\python -m src.metrics.returns SPY --years 10
 """
 
 from __future__ import annotations

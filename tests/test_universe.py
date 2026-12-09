@@ -1,6 +1,5 @@
 """src/screener/universe.py 的單元測試。"""
 
-import pandas as pd
 import pytest
 
 from src.screener.universe import load_etf_list

@@ -15,7 +15,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.screener.table import currency_view, filter_and_sort, load_screener  # noqa: E402
+from src.screener.table import (  # noqa: E402
+    HIGHER_IS_BETTER,
+    ascending_for,
+    currency_view,
+    filter_and_sort,
+    load_screener,
+)
 
 YEAR_OPTIONS = [3, 5, 10, 15, 20]
 SORT_OPTIONS = {
@@ -24,6 +30,11 @@ SORT_OPTIONS = {
     "最大回撤": "max_drawdown",
     "代號": "ticker",
     "類別": "category",
+}
+SORT_HINTS = {
+    "annual_return": "「最好」＝年化報酬越高越好",
+    "annual_volatility": "「最好」＝年化波動越低越好（價格起伏小）",
+    "max_drawdown": "「最好」＝最大回撤越小越好（例如 −10% 優於 −30%）",
 }
 
 
@@ -45,20 +56,33 @@ with col2:
     currency_label = st.radio("計價幣別", ["新台幣", "美元"], horizontal=True)
     currency = "TWD" if currency_label == "新台幣" else "USD"
 
-result = cached_screener(years)
+try:
+    result = cached_screener(years)
+except Exception as exc:  # 例如還沒下載資料又沒有網路：顯示怎麼解決，而不是一大段錯誤訊息
+    st.error(
+        f"讀不到資料：{exc}\n\n"
+        "請先在專案資料夾執行 `.venv\\Scripts\\python -m src.data.update_all` 下載資料，再重新整理本頁。"
+    )
+    st.stop()
 view = currency_view(result.table, currency).reset_index()
 
 with col3:
     all_categories = list(dict.fromkeys(view["category"]))  # 保留清單裡的順序
-    categories = st.multiselect("類別（不選＝全部）", all_categories)
+    categories = st.multiselect("類別（不選＝全部）", all_categories, placeholder="全部類別")
 
-col4, col5, _ = st.columns([1, 1, 2])
+col4, col5, col6 = st.columns([1, 1, 2])
 with col4:
     sort_label = st.selectbox("排序依據", list(SORT_OPTIONS))
+    sort_by = SORT_OPTIONS[sort_label]
 with col5:
-    ascending = st.radio("排序方向", ["由高到低", "由低到高"], horizontal=True) == "由低到高"
+    if sort_by in HIGHER_IS_BETTER:
+        best_first = st.radio("排序方向", ["最好的在前", "最差的在前"], horizontal=True) == "最好的在前"
+    else:
+        best_first = st.radio("排序方向", ["A → Z", "Z → A"], horizontal=True) == "A → Z"
+with col6:
+    st.caption(SORT_HINTS.get(sort_by, ""))
 
-table = filter_and_sort(view, categories, SORT_OPTIONS[sort_label], ascending)
+table = filter_and_sort(view, categories, sort_by, ascending_for(sort_by, best_first))
 
 # ---------- 期間說明與資料不足提醒 ----------
 st.markdown(
@@ -108,7 +132,7 @@ st.markdown(
     """
 **說明**
 - 資料來源：ETF 價格來自 Yahoo Finance（yfinance）；美元兌新台幣匯率來自 FRED 序列 DEXTAUS（聯準會 H.10 紐約中午匯率）。
-- 報酬使用還原權值價格，**假設配息全額再投入、未扣股息預扣稅**（台灣投資人實際須預扣 30%），也未計手續費與匯差，實際報酬會較低。
+- 報酬使用還原權值價格，**假設配息全額再投入、未扣股息預扣稅**（台灣投資人的股息預扣稅率目前一般為 30%），也未計手續費與匯差，實際報酬會較低。
 - 新台幣報酬 = (1 + 美元報酬) × (1 + 匯率變動) − 1。年化報酬以日曆天換算；年化波動 = 日報酬標準差 × √252。
 - ETF 清單是以「今天還存在、規模夠大」的 ETF 挑選，有**倖存者偏差**：已下市或表現差而被淘汰的 ETF 不在比較範圍內。
 - 本頁僅供學習與研究，**不構成任何投資建議**。

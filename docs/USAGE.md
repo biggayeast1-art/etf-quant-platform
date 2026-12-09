@@ -17,7 +17,8 @@ python -m venv .venv
 
 | 做什麼 | 指令 |
 |---|---|
-| 下載 ETF 價格 | `.venv\Scripts\python -m src.data.prices SPY QQQ VTI` |
+| **更新全部資料**（清單內所有 ETF 價格＋匯率） | `.venv\Scripts\python -m src.data.update_all` |
+| 下載指定 ETF 價格 | `.venv\Scripts\python -m src.data.prices SPY QQQ VTI` |
 | 列出 ETF 清單 | `.venv\Scripts\python -m src.screener.universe` |
 | 下載清單內全部 ETF 價格 | `.venv\Scripts\python -m src.screener.universe --download` |
 | 下載匯率 | `.venv\Scripts\python -m src.data.fx` |

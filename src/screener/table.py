@@ -144,6 +144,26 @@ def currency_view(table: pd.DataFrame, currency: str) -> pd.DataFrame:
     return view
 
 
+# 每個指標「數字越大越好」嗎？用來把「最好的在前」翻譯成升冪或降冪。
+# 最大回撤是負數，−10% 比 −30% 好，所以也是越大越好；波動則是越小越好。
+HIGHER_IS_BETTER = {
+    "annual_return": True,
+    "annual_volatility": False,
+    "max_drawdown": True,
+}
+
+
+def ascending_for(sort_by: str, best_first: bool) -> bool:
+    """把使用者的「最好的在前／最差的在前」換成 sort_values 要的 ascending。
+
+    文字欄位（代號、類別）沒有好壞之分：best_first=True 代表 A→Z。
+    """
+    higher_is_better = HIGHER_IS_BETTER.get(sort_by)
+    if higher_is_better is None:
+        return best_first
+    return not higher_is_better if best_first else higher_is_better
+
+
 def filter_and_sort(
     view: pd.DataFrame,
     categories: list[str] | None = None,

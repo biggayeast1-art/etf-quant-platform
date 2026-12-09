@@ -1,6 +1,8 @@
-pandas
-numpy
-yfinance
-streamlit
-pytest
-python-dotenv
+# Main packages pinned to the versions tested during development.
+# Keep this file ASCII-only: pip on Traditional Chinese Windows reads it as cp950.
+pandas==3.1.2
+numpy==2.4.6
+yfinance==1.8.0
+streamlit==1.68.0
+pytest==9.2.0
+python-dotenv==1.2.4

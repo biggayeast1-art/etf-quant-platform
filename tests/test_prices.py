@@ -73,6 +73,23 @@ def test_save_and_load_roundtrip(tmp_path):
     pd.testing.assert_frame_equal(loaded, df, check_dtype=False, check_freq=False)
 
 
+def test_get_prices_caches_full_history_even_for_short_request(tmp_path, monkeypatch):
+    # 第一次只要求 2024 年以後：下載與快取仍要是完整歷史，回傳時才切片，
+    # 否則之後要長期資料時會被誤判為「資料不足」
+    calls = []
+
+    def fake_fetch(ticker, start, end=None):
+        calls.append((start, end))
+        return prices.clean_prices(make_raw(["2010-01-04", "2024-01-02", "2024-01-03"], [50.0, 95.0, 96.0]))
+
+    monkeypatch.setattr(prices, "fetch_prices", fake_fetch)
+
+    short = prices.get_prices("SPY", start="2024-01-01", data_dir=tmp_path)
+    assert calls == [(prices.DEFAULT_START, None)]
+    assert list(short["adj_close"]) == [95.0, 96.0]
+    assert prices.load_prices("SPY", data_dir=tmp_path).index[0] == pd.Timestamp("2010-01-04")
+
+
 def test_get_prices_uses_cache_instead_of_downloading(tmp_path, monkeypatch):
     df = prices.clean_prices(make_raw(["2024-01-02", "2024-01-03", "2024-01-04"], [95.0, 96.0, 97.0]))
     prices.save_prices(df, "SPY", data_dir=tmp_path)

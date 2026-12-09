@@ -76,7 +76,7 @@ def main() -> None:
 
     summary = download_all()
     for ticker, row in summary.iterrows():
-        if row["error"]:
+        if pd.notna(row["error"]):  # 不能用 if row["error"]：空值 NaN 會被當成 True
             print(f"{ticker:<5} 失敗：{row['error']}")
         else:
             print(f"{ticker:<5} {row['n_days']:>5} 筆  {row['first_date']:%Y-%m-%d} ~ {row['last_date']:%Y-%m-%d}")

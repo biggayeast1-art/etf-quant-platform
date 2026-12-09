@@ -15,7 +15,7 @@
     保留原始 close 與 dividends，階段 2 的回測就能自己算「稅後」報酬，而不是被 adj_close 綁死。
 
 執行方式（在專案根目錄）：
-    python -m src.data.prices SPY QQQ VTI
+    .venv\\Scripts\\python -m src.data.prices SPY QQQ VTI
 """
 
 from __future__ import annotations
@@ -116,12 +116,14 @@ def get_prices(
     """取得價格的主要入口：本地有檔案就讀檔，沒有（或 refresh=True）才上網下載並存檔。
 
     之後回測、篩選器都呼叫這個函式，不用管資料是從哪來的。
+    快取一律存完整歷史（DEFAULT_START 起），回傳時才依 start/end 切片；
+    否則第一次只要求近幾年時，會把不完整的資料存成快取，之後的長期比較就會被誤判為「資料不足」。
     """
     path = Path(data_dir) / f"{ticker.upper()}.csv"
     if path.exists() and not refresh:
         df = load_prices(ticker, data_dir)
     else:
-        df = fetch_prices(ticker, start=start, end=end)
+        df = fetch_prices(ticker, start=DEFAULT_START)
         save_prices(df, ticker, data_dir)
     # 回傳時依 start/end 切片（快取檔可能比要求的期間更長）
     # end 和 yfinance 一致採「不包含」
@@ -132,14 +134,13 @@ def get_prices(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="下載 ETF 還原權值歷史價格到 data/prices/")
+    # 刻意不提供 --start/--end：這裡存的是快取，必須是完整歷史，需要較短期間時用 get_prices() 切片
+    parser = argparse.ArgumentParser(description="下載 ETF 還原權值歷史價格（2000 年起完整歷史）到 data/prices/")
     parser.add_argument("tickers", nargs="+", help="ETF 代號，例如 SPY QQQ VTI")
-    parser.add_argument("--start", default=DEFAULT_START, help="起始日期，預設 2000-01-01")
-    parser.add_argument("--end", default=None, help="結束日期（不含），預設抓到最新")
     args = parser.parse_args()
 
     for ticker in args.tickers:
-        df = fetch_prices(ticker, start=args.start, end=args.end)
+        df = fetch_prices(ticker, start=DEFAULT_START)
         path = save_prices(df, ticker)
         n_div = int((df["dividends"] > 0).sum())
         print(

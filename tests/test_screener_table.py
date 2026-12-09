@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from src.screener.table import (
+    ascending_for,
     common_window,
     compute_screener_table,
     currency_view,
@@ -140,6 +141,31 @@ def test_currency_view_and_filter_sort():
     # 反向排序時，資料不足的 C 仍然在最後
     out = filter_and_sort(view, categories=["股票"], sort_by="annual_return", ascending=True)
     assert list(out.index) == ["B", "A", "C"]
+
+
+def test_best_first_means_the_right_direction_for_each_metric():
+    view = pd.DataFrame(
+        {
+            "annual_return": [0.05, 0.15, 0.10],
+            "annual_volatility": [0.30, 0.10, 0.20],
+            "max_drawdown": [-0.10, -0.40, -0.25],
+            "category": ["x", "x", "x"],
+        },
+        index=["A", "B", "C"],
+    )
+
+    def order(column, best_first):
+        return list(filter_and_sort(view, sort_by=column, ascending=ascending_for(column, best_first)).index)
+
+    assert order("annual_return", best_first=True) == ["B", "C", "A"]      # 報酬高的在前
+    assert order("annual_volatility", best_first=True) == ["B", "C", "A"]  # 波動低的在前
+    assert order("max_drawdown", best_first=True) == ["A", "C", "B"]       # 跌得少（−10%）的在前
+    assert order("max_drawdown", best_first=False) == ["B", "C", "A"]      # 跌最多（−40%）的在前
+
+
+def test_text_columns_best_first_is_a_to_z():
+    assert ascending_for("ticker", best_first=True) is True
+    assert ascending_for("category", best_first=False) is False
 
 
 def test_currency_view_rejects_unknown_currency():

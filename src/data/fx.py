@@ -25,7 +25,7 @@
     超過 max_stale_days 天都沒有匯率就留空，避免用太舊的數字。
 
 執行方式（在專案根目錄）：
-    python -m src.data.fx
+    .venv\\Scripts\\python -m src.data.fx
 """
 
 from __future__ import annotations
@@ -145,11 +145,11 @@ def align_fx_to_dates(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="下載 USD/TWD 歷史匯率（1 美元 = 多少新台幣）到 data/fx/")
-    parser.add_argument("--start", default=DEFAULT_START, help="起始日期，預設 1990-01-01")
-    args = parser.parse_args()
+    # 刻意不提供 --start：這裡存的是快取，必須是完整期間（和 prices.py 相同原則）
+    parser = argparse.ArgumentParser(description="下載 USD/TWD 歷史匯率（1 美元 = 多少新台幣，1990 年起）到 data/fx/")
+    parser.parse_args()
 
-    fx = fetch_usdtwd(start=args.start)
+    fx = fetch_usdtwd(start=DEFAULT_START)
     path = save_fx(fx)
     print(
         f"USD/TWD {len(fx)} 筆  {fx.index[0]:%Y-%m-%d} ~ {fx.index[-1]:%Y-%m-%d}  "
