@@ -27,6 +27,7 @@ python -m venv .venv
 | 回測對帳：買進持有 vs adj_close（成本 0、稅 0） | `.venv\Scripts\python -m src.backtest.reconcile SPY --years 10` |
 | 成本拆解：無成本 vs 主流／保守成本的新台幣報酬 | `.venv\Scripts\python -m src.backtest.cost_report SPY QQQ --years 10` |
 | 定期定額：TWR、XIRR（帳面／變現後）、買進次數、閒置現金 | `.venv\Scripts\python -m src.backtest.dca_report SPY QQQ --years 10` |
+| 動能輪動：9 檔標的池 12-1 動能前 3（含絕對動能版），近 10／20 年；逐月選股存到 data/reports/ | `.venv\Scripts\python -m src.backtest.momentum_report` |
 | 再平衡：SPY 60%＋IEF 40%，近 10／20 年，換手率與成本、IEF 稅率對照 | `.venv\Scripts\python -m src.backtest.rebalance_report`（保守成本加 `--preset conservative`） |
 | 啟動篩選器網頁 | `.venv\Scripts\python -m streamlit run app/main.py`（瀏覽器開 http://localhost:8501，關閉按 Ctrl+C） |
 | 跑測試 | `.venv\Scripts\python -m pytest` |
