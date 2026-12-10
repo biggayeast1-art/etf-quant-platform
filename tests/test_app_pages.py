@@ -23,7 +23,8 @@ def test_research_pages_render(name):
 def test_findings_page_groups_and_status():
     at = page("findings").run()
     headers = [h.value for h in at.header]
-    assert any("確定的結論" in h for h in headers)
+    assert any("穩健的結論" in h for h in headers)
+    assert not any("確定的結論" in h for h in headers)
     assert any("無法和運氣區分" in h for h in headers)
     assert any("觀察到的現象" in h for h in headers)
     assert not at.error  # 目前版本所有結論檢查都通過

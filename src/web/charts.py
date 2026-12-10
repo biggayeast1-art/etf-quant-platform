@@ -11,20 +11,36 @@ import pandas as pd
 PERCENT = ".1%"
 
 
-def line_chart(wide: pd.DataFrame, title: str, y_title: str, log: bool = False, percent: bool = False) -> alt.Chart:
-    """寬表（索引 = 日期、欄 = 系列）→ 折線圖。"""
+def log_domain(values: pd.Series, pad: float = 1.05) -> list[float]:
+    """對數刻度的縱軸範圍：配合資料的最小、最大值（上下各留 5%），不要被取整到 0.1～100 這種整數次方。"""
+    v = values[values > 0]
+    return [float(v.min()) / pad, float(v.max()) * pad]
+
+
+def line_chart(wide: pd.DataFrame, title: str, y_title: str, log: bool = False, percent: bool = False,
+               colors: dict[str, str] | None = None) -> alt.Chart:
+    """寬表（索引 = 日期、欄 = 系列）→ 折線圖。
+
+    colors：{系列名稱: 顏色}，讓同一個策略在不同圖、不同勾選組合下都是同一個顏色。"""
     df = wide.copy()
     df.index.name = "日期"
     long = df.reset_index().melt("日期", var_name="系列", value_name="值").dropna()
-    scale = alt.Scale(type="log") if log else alt.Scale(zero=False)
+    scale = alt.Scale(type="log", domain=log_domain(long["值"]), nice=False) if log else alt.Scale(zero=False)
     axis = alt.Axis(format=PERCENT) if percent else alt.Axis()
+    legend = alt.Legend(orient="bottom", columns=2, labelLimit=0)
+    if colors:
+        names = list(wide.columns)
+        color = alt.Color("系列:N", title=None, legend=legend, sort=names,
+                          scale=alt.Scale(domain=names, range=[colors[n] for n in names]))
+    else:
+        color = alt.Color("系列:N", title=None, legend=legend)
     return (
         alt.Chart(long, title=title)
         .mark_line()
         .encode(
             x=alt.X("日期:T", title=None),
             y=alt.Y("值:Q", title=y_title, scale=scale, axis=axis),
-            color=alt.Color("系列:N", title=None, legend=alt.Legend(orient="bottom", columns=2, labelLimit=0)),
+            color=color,
             tooltip=[alt.Tooltip("日期:T"), "系列:N", alt.Tooltip("值:Q", format=PERCENT if percent else ".3f")],
         )
         .properties(height=360)

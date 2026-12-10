@@ -80,6 +80,40 @@ def test_build_refuses_to_overwrite(copied):
         snap_mod.build(version, results_dir=root)
 
 
+class _Reached(Exception):
+    pass
+
+
+@pytest.mark.parametrize("dirty", [True, None])  # None = 無法確認 git 狀態
+def test_build_refuses_dirty_worktree_unless_allowed(tmp_path, monkeypatch, dirty):
+    from src.backtest import summary_report
+
+    monkeypatch.setattr(snap_mod, "git_state", lambda: ("abc123", dirty))
+    with pytest.raises(RuntimeError, match="--allow-dirty"):
+        snap_mod.build("v9", results_dir=tmp_path)
+
+    def reached(argv):
+        raise _Reached
+
+    monkeypatch.setattr(summary_report, "main", reached)  # 不真的重跑報告，只確認通過了檢查
+    with pytest.raises(_Reached):
+        snap_mod.build("v9", workers=1, results_dir=tmp_path, allow_dirty=True)
+    assert not (tmp_path / "v9").exists()
+
+
+def test_build_allows_clean_worktree(tmp_path, monkeypatch):
+    from src.backtest import summary_report
+
+    monkeypatch.setattr(snap_mod, "git_state", lambda: ("abc123", False))
+
+    def reached(argv):
+        raise _Reached
+
+    monkeypatch.setattr(summary_report, "main", reached)
+    with pytest.raises(_Reached):
+        snap_mod.build("v9", workers=1, results_dir=tmp_path)
+
+
 def test_manifest_is_json():
     m = json.loads((load().path / "manifest.json").read_text(encoding="utf-8"))
     assert m["version"] == load().version
@@ -94,3 +128,21 @@ def test_qqq_claim_fails_when_another_strategy_is_significant_in_both_currencies
         t.to_csv(path, encoding="utf-8-sig")
     results = {x.claim.id: x for x in check_all(load(version, root))}
     assert not results["qqq"].passed
+
+
+def test_claim_details_are_human_readable():
+    from src.research.claims import _pct
+
+    assert _pct(-0.00001, 2, signed=True) == "0.00%"
+    assert _pct(0.0034, 2, signed=True) == "+0.34%"
+    for r in check_all(load()):
+        for bad in ("True", "False", "[", "]", "'", "-0.00%", "+0.00%"):
+            assert bad not in r.detail, (r.claim.id, bad, r.detail)
+
+
+def test_counts_name_their_units():
+    """滾動起點表的每一列是「策略 × 起點 × 成本情境」：計數要說清楚單位，不能寫成「起點 6 個」。"""
+    details = {r.claim.id: r.detail for r in check_all(load())}
+    assert "3 個起點（2006、2007、2008 年）× 2 種成本情境" in details["momentum-vs-equal"]
+    assert "3 個策略 × 11 個起點 × 2 種成本情境" in details["tax"]
+    assert "3 個起點 × 2 種成本情境" in details["abs-momentum"]

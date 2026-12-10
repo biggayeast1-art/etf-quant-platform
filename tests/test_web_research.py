@@ -17,7 +17,7 @@ def test_split_findings():
 def test_findings_grouped_in_claim_order():
     intro, items = findings(load())
     groups = group_by_kind(items)
-    assert list(groups) == ["確定的結論", "無法和運氣區分", "觀察到的現象"]
+    assert list(groups) == ["穩健的結論", "無法和運氣區分", "觀察到的現象"]
     assert sum(len(v) for v in groups.values()) == len(items)
     assert "新台幣報酬" in intro  # 公式放在說明，不是結論
     assert all("新台幣報酬的算法" not in f.body for f in items)
@@ -41,3 +41,50 @@ def test_charts_build_specs():
     dd = charts.drawdown_series(wide["A"])
     assert dd.iloc[2] == (1.0 / 1.1 - 1) and dd.max() == 0
     assert "layer" in charts.histogram_with_marker(pd.Series([0.1, 0.2, 0.3]), 0.2, "t", "x", "m").to_dict()
+
+
+def test_one_minute_summary_is_separate_from_intro():
+    from src.web.research import one_minute_summary
+
+    text = "## 一分鐘摘要\n\n白話一。\n白話二。\n\n## 說明\n\n說明內容\n\n## [a] 標題 A\n\n內容 A\n"
+    assert one_minute_summary(text) == "白話一。\n白話二。"
+    intro, sections = split_findings(text)
+    assert intro == "說明內容"  # 摘要不會重複出現在「閱讀前的說明」
+    assert list(sections) == ["a"]
+    assert one_minute_summary("## 說明\n\n只有說明\n\n## [a] A\n\nx\n") is None  # v1 沒有摘要
+
+
+def test_link_code_paths_points_to_github():
+    from src.web.research import REPO_URL, link_code_paths
+
+    out = link_code_paths("檢查條件（`src/research/claims.py`），`pandas` 不是路徑")
+    assert f"[`src/research/claims.py`]({REPO_URL}/blob/main/src/research/claims.py)" in out
+    assert "`pandas`" in out and "pandas](" not in out
+
+
+def test_curve_options_defaults_colors_and_hindsight_label():
+    from src.web.research import curve_options, selected_curves
+
+    wide = load().curves(20, "USD")
+    defaults, extras, colors = curve_options(wide.columns)
+    assert defaults == ["買進持有 SPY 100%", "每季再平衡 SPY 60%＋IEF 40%", "9 檔等權重 每月再平衡", "動能 12-1 前 3"]
+    assert "買進持有 QQQ 100%" in extras and not set(defaults) & set(extras)
+    assert sorted(defaults + extras) == sorted(wide.columns)
+    assert len(set(colors.values())) == len(colors)  # 每條線顏色都不同
+    data, chart_colors = selected_curves(wide, defaults + ["買進持有 QQQ 100%"], colors)
+    assert "買進持有 QQQ 100%（事後挑選的標的）" in data.columns
+    assert set(chart_colors) == set(data.columns)
+    # 新版本多出未知的欄：預設不顯示、仍有顏色
+    d2, e2, c2 = curve_options(list(wide.columns) + ["新策略"])
+    assert "新策略" in e2 and "新策略" in c2 and d2 == defaults
+
+
+def test_log_axis_follows_data():
+    idx = pd.date_range("2020-01-31", periods=3, freq="ME")
+    wide = pd.DataFrame({"A": [1.0, 2.0, 4.0], "B": [1.0, 0.8, 1.5]}, index=idx)
+    scale = charts.line_chart(wide, "t", "y", log=True).to_dict()["encoding"]["y"]["scale"]
+    assert scale["type"] == "log" and scale["nice"] is False
+    lo, hi = scale["domain"]
+    assert 0.7 < lo < 0.8 and 4.0 < hi < 4.3  # 不是固定的 0.1～30
+    colored = charts.line_chart(wide, "t", "y", colors={"A": "#000000", "B": "#ff0000"}).to_dict()
+    assert colored["encoding"]["color"]["scale"]["range"] == ["#000000", "#ff0000"]

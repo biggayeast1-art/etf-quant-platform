@@ -15,6 +15,9 @@ from src.research.snapshot import Snapshot
 
 PREFIXED_NAME = "12-1 前3 IEF 重設"
 SECTION = re.compile(r"^## \[([\w-]+)\]\s*(.+)$", flags=re.M)
+SUMMARY = re.compile(r"^## 一分鐘摘要\s*\n(.*?)(?=^## |\Z)", flags=re.M | re.S)
+REPO_URL = "https://github.com/biggayeast1-art/etf-quant-platform"
+CODE_PATH = re.compile(r"`((?:src|app|tests)/[\w/.-]+\.py)`")
 
 
 @dataclass(frozen=True)
@@ -30,12 +33,24 @@ def split_findings(text: str) -> tuple[str, dict[str, tuple[str, str]]]:
     """findings.md → (開頭說明, {結論 id: (標題, 內文)})。說明是第一個「## [id]」之前的內容。"""
     matches = list(SECTION.finditer(text))
     intro = text[: matches[0].start()] if matches else text
+    intro = SUMMARY.sub("", intro)
     intro = re.sub(r"^## 說明\s*\n", "", intro.strip()).strip()
     sections = {}
     for k, m in enumerate(matches):
         end = matches[k + 1].start() if k + 1 < len(matches) else len(text)
         sections[m.group(1)] = (m.group(2).strip(), text[m.end():end].strip())
     return intro, sections
+
+
+def one_minute_summary(text: str) -> str | None:
+    """findings.md 開頭的「## 一分鐘摘要」：給一般投資人的白話結論；舊版本（v1）沒有這一段。"""
+    m = SUMMARY.search(text)
+    return m.group(1).strip() if m else None
+
+
+def link_code_paths(markdown: str, ref: str = "main") -> str:
+    """把 `src/...py` 這類程式路徑改成 GitHub 上對應檔案的連結。"""
+    return CODE_PATH.sub(lambda m: f"[`{m.group(1)}`]({REPO_URL}/blob/{ref}/{m.group(1)})", markdown)
 
 
 def findings(snapshot: Snapshot) -> tuple[str, list[Finding]]:
@@ -59,6 +74,40 @@ def data_note(snapshot: Snapshot) -> str:
     d = snapshot.manifest["data"]
     return (f"結論依據的資料：價格截至 {d['prices_end']}、美元利率 {d['dtb3_end']}、新台幣利率 {d['twd_cp_end']}；"
             f"結果版本 {snapshot.version}（{snapshot.manifest['created_at'][:10]} 產生）。資料更新後結論不會自動改變。")
+
+
+# ---------- 單位淨值圖 ----------
+
+# (欄名, 顏色, 預設顯示)。網站有淺色、深色兩種底色，選了在兩種底色上都看得清楚、色相差距大的顏色；
+# 預設的四條線用灰（基準 SPY）、藍、綠、紅橘四個最好分辨的色相。
+CURVE_SERIES = [
+    ("買進持有 SPY 100%", "#8C8C8C", True),
+    ("每季再平衡 SPY 60%＋IEF 40%", "#3B82F6", True),
+    ("9 檔等權重 每月再平衡", "#2CA02C", True),
+    ("動能 12-1 前 3", "#E4572E", True),
+    ("買進持有 QQQ 100%", "#E377C2", False),
+    ("買進持有 SPY 60%＋IEF 40%", "#8C564B", False),
+    ("門檻再平衡 ±5% SPY 60%＋IEF 40%", "#17BECF", False),
+    ("動能 12-1 前 3＋絕對動能（SHY）", "#9467BD", False),
+]
+EXTRA_COLORS = ["#BCBD22", "#F2A541", "#7F3C8D", "#11A579"]
+HINDSIGHT_SERIES = {"買進持有 QQQ 100%": "買進持有 QQQ 100%（事後挑選的標的）"}
+
+
+def curve_options(columns) -> tuple[list[str], list[str], dict[str, str]]:
+    """(預設顯示的欄, 可勾選開啟的欄, 顏色)。新版本若多了沒列在 CURVE_SERIES 的欄，預設不顯示、給備用色。"""
+    known = {name: (color, default) for name, color, default in CURVE_SERIES}
+    order = [n for n, _, _ in CURVE_SERIES if n in columns] + [c for c in columns if c not in known]
+    extra = iter(EXTRA_COLORS * 3)
+    colors = {c: known[c][0] if c in known else next(extra) for c in order}
+    defaults = [c for c in order if c in known and known[c][1]]
+    return defaults, [c for c in order if c not in defaults], colors
+
+
+def selected_curves(wide: pd.DataFrame, shown: list[str], colors: dict[str, str]) -> tuple[pd.DataFrame, dict[str, str]]:
+    """只留勾選的欄（依 shown 的順序：預設四條在前），事後挑選的標的在圖例加註。"""
+    out = wide[[c for c in shown if c in wide.columns]].rename(columns=HINDSIGHT_SERIES)
+    return out, {HINDSIGHT_SERIES.get(c, c): colors[c] for c in shown}
 
 
 # ---------- 穩健性檢查 ----------

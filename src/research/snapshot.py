@@ -6,7 +6,7 @@
     跑 claims 檢查、人工確認文字仍成立後，才手動切換 CURRENT。
 
 指令：
-    產生新版本：.venv\\Scripts\\python -m src.research.snapshot build v2
+    產生新版本：.venv\\Scripts\\python -m src.research.snapshot build v2（工作目錄須已 commit；否則加 --allow-dirty）
     切換版本：  .venv\\Scripts\\python -m src.research.snapshot use v2（claims 全部通過、文字已確認才可以）
 """
 
@@ -75,13 +75,16 @@ def load(version: str | None = None, results_dir: Path = RESULTS_DIR) -> Snapsho
     return Snapshot(version, path, manifest)
 
 
-def _git_commit() -> str:
+def _git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=PROJECT_ROOT, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def git_state() -> tuple[str, bool | None]:
+    """(目前 commit, 是否有未提交的修改)；沒有 git 時回傳 ("unknown", None)。"""
     try:
-        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, capture_output=True, text=True, check=True).stdout.strip()
-        dirty = subprocess.run(["git", "status", "--porcelain"], cwd=PROJECT_ROOT, capture_output=True, text=True, check=True).stdout.strip()
-        return commit + ("（有未提交的修改）" if dirty else "")
+        return _git("rev-parse", "HEAD"), bool(_git("status", "--porcelain"))
     except (OSError, subprocess.CalledProcessError):
-        return "unknown"
+        return "unknown", None
 
 
 def data_dates() -> dict[str, str]:
@@ -97,14 +100,21 @@ def data_dates() -> dict[str, str]:
     }
 
 
-def build(version: str, workers: int | None = None, results_dir: Path = RESULTS_DIR) -> Path:
-    """重跑 2-6 總表與 2-7 穩健性檢查，存成新版本。已存在的版本不可覆蓋。"""
+def build(version: str, workers: int | None = None, results_dir: Path = RESULTS_DIR, allow_dirty: bool = False) -> Path:
+    """重跑 2-6 總表與 2-7 穩健性檢查，存成新版本。已存在的版本不可覆蓋。
+
+    預設要求工作目錄乾淨（沒有未提交的修改）：manifest 記錄的 commit 才能完整重現這個版本。
+    """
     from src.backtest import robustness_report, summary_report
     from src.backtest.robustness import default_workers
 
     target = Path(results_dir) / version
     if target.exists():
         raise FileExistsError(f"{target} 已存在：版本不可覆蓋，請用新的版本名稱")
+    commit, dirty = git_state()
+    if dirty is not False and not allow_dirty:
+        reason = "有未提交的修改" if dirty else "無法確認 git 狀態"
+        raise RuntimeError(f"工作目錄{reason}：先 commit，結果才能用 commit 重現；確定要產生的話加 --allow-dirty")
     workers = workers or default_workers()
     started = datetime.now()
     summary_report.main([])
@@ -116,7 +126,8 @@ def build(version: str, workers: int | None = None, results_dir: Path = RESULTS_
         "version": version,
         "created_at": started.isoformat(timespec="seconds"),
         "data": data_dates(),
-        "git_commit": _git_commit(),
+        "git_commit": commit + ("（有未提交的修改）" if dirty else ""),
+        "git_dirty": dirty,
         "commands": [
             ".venv\\Scripts\\python -m src.backtest.summary_report",
             f".venv\\Scripts\\python -m src.backtest.robustness_report --workers {workers}",
@@ -152,11 +163,12 @@ def main(argv: list[str] | None = None) -> None:
     b = sub.add_parser("build", help="重跑報告並存成新版本")
     b.add_argument("version")
     b.add_argument("--workers", type=int, default=None)
+    b.add_argument("--allow-dirty", action="store_true", help="允許在有未提交修改時產生（manifest 會註記）")
     u = sub.add_parser("use", help="切換網頁使用的版本")
     u.add_argument("version")
     args = parser.parse_args(argv)
     if args.command == "build":
-        path = build(args.version, args.workers)
+        path = build(args.version, args.workers, allow_dirty=args.allow_dirty)
         print(f"\n已存成 {path}。下一步：python -m src.research.claims {args.version}，確認文字後 snapshot use {args.version}")
     else:
         use(args.version)
