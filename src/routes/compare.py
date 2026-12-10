@@ -147,11 +147,15 @@ def shifted(dates: pd.DatetimeIndex, date: str, shift: int, side: str) -> pd.Tim
     return dates[pos]
 
 
-def route_config(route: Route, mode: str, start: str, end: str, dates: pd.DatetimeIndex) -> BacktestConfig:
+def route_config(route: Route, mode: str, start: str, end: str, dates: pd.DatetimeIndex,
+                 amount: float | None = None) -> BacktestConfig:
+    """amount：單筆或每月金額（新台幣）；None = 預設的 NT$100 萬／每月 NT$1 萬（3-3 依金額比較時才指定）。"""
     if mode not in MODES:
         raise ValueError(f"mode 必須是 {list(MODES)} 之一")
-    flows = (dict(initial_capital_twd=LUMP_SUM_TWD, monthly_contribution_twd=0.0) if mode == "lump"
-             else dict(initial_capital_twd=0.0, monthly_contribution_twd=MONTHLY_TWD))
+    if amount is not None and amount <= 0:
+        raise ValueError("amount 必須大於 0")
+    flows = (dict(initial_capital_twd=amount or LUMP_SUM_TWD, monthly_contribution_twd=0.0) if mode == "lump"
+             else dict(initial_capital_twd=0.0, monthly_contribution_twd=amount or MONTHLY_TWD))
     return BacktestConfig(
         start=str(shifted(dates, start, route.start_shift, "start").date()),
         end=str(shifted(dates, end, route.end_shift, "end").date()),
@@ -162,11 +166,11 @@ def route_config(route: Route, mode: str, start: str, end: str, dates: pd.Dateti
 
 
 def run_route(route: Route, mode: str, prices: dict[str, pd.DataFrame], fx: pd.Series,
-              start: str = START, end: str = END) -> BacktestResult:
+              start: str = START, end: str = END, amount: float | None = None) -> BacktestResult:
     """一條途徑的回測：只放這一檔，日曆用它自己的交易日。"""
     df = prices[route.ticker]
     market = MarketData({route.ticker: df}, fx, calendar_ticker=route.ticker, fx_same_day=route.fx_same_day)
-    cfg = route_config(route, mode, start, end, market.dates)
+    cfg = route_config(route, mode, start, end, market.dates, amount)
     strategy = BuyAndHold(route.ticker) if mode == "lump" else DollarCostAveraging(route.ticker)
     return run_backtest(strategy, market, cfg)
 
