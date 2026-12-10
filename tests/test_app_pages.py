@@ -89,3 +89,70 @@ def test_findings_page_summary_and_github_link():
     assert any(h.value == "一分鐘摘要" for h in at.subheader)
     text = " ".join(m.value for m in at.markdown)
     assert "github.com/biggayeast1-art/etf-quant-platform/blob/main/src/research/claims.py" in text
+
+
+# ---------- 投資規劃頁（3-3）：只讀 results/，部署時不需要 data/ ----------
+def test_planning_page_renders_with_required_notes():
+    from src.web.planning import REQUIRED_NOTES
+
+    at = page("planning").run()
+    assert not at.exception, at.exception
+    warning = " ".join(w.value for w in at.warning)
+    for note in REQUIRED_NOTES:
+        assert note in warning
+    captions = " ".join(c.value for c in at.caption)
+    assert "不是精確門檻" in captions  # 損益兩平點以範圍呈現
+    assert any("遺產稅" in m.value and "6 萬美元" in m.value for m in at.markdown)
+    estate = [w.value for w in at.warning if "美國遺產稅提醒" in w.value]
+    assert len(estate) == 1 and estate[0].count("\n- ") == 6  # 合併成一個框；每月 1～20 萬都會超過 6 萬美元
+
+
+def test_planning_page_switch_route_and_tax():
+    from src.web.planning import ONE_YEAR_ROUTE_NOTE
+
+    at = page("planning").run()
+    assert ONE_YEAR_ROUTE_NOTE not in [c.value for c in at.caption]  # 預設途徑 1，不顯示途徑比較的提醒
+    at.radio(key="range_route").set_value("route3").run()
+    assert not at.exception, at.exception
+    assert ONE_YEAR_ROUTE_NOTE in [c.value for c in at.caption]
+    at.radio(key="range_mode").set_value("lump").run()
+    at.radio(key="amount_mode").set_value("lump").run()
+    at.radio(key="ratio_mode").set_value("lump").run()
+    assert not at.exception, at.exception
+
+
+def test_pages_work_without_data_folder(tmp_path):
+    """把 app/、src/、results/ 複製到沒有 data/ 的資料夾，在子程序跑研究與規劃頁（網路導向無效的 proxy，
+    頁面若偷偷讀價格或下載資料會失敗）。部署到 Streamlit Community Cloud 時就是這個情況。"""
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    proj = tmp_path / "proj"
+    ignore = shutil.ignore_patterns("__pycache__")
+    for name in ("app", "src", "results"):
+        shutil.copytree(root / name, proj / name, ignore=ignore)
+    runner = tmp_path / "runner.py"
+    runner.write_text(
+        "import os, sys\n"
+        "import src\n"
+        "root = os.path.normcase(os.path.realpath(sys.argv[1]))\n"
+        "assert os.path.normcase(os.path.realpath(src.__file__)).startswith(root), src.__file__\n"
+        "from streamlit.testing.v1 import AppTest\n"
+        "for name in ('planning', 'findings', 'robustness'):\n"
+        "    at = AppTest.from_file(os.path.join(sys.argv[1], 'app', 'views', name + '.py'), default_timeout=120).run()\n"
+        "    if at.exception:\n"
+        "        print('EXCEPTION', name, at.exception)\n"
+        "        sys.exit(1)\n"
+        "print('OK')\n",
+        encoding="utf-8",
+    )
+    env = dict(os.environ, PYTHONPATH=str(proj), HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
+               NO_PROXY="", PYTHONIOENCODING="utf-8")
+    done = subprocess.run([sys.executable, str(runner), str(proj)], cwd=proj, env=env, capture_output=True,
+                          text=True, encoding="utf-8", timeout=600)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "OK" in done.stdout
+    assert not (proj / "data").exists()  # 沒有任何頁面建立 data/（下載快取）

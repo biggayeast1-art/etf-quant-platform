@@ -1,7 +1,8 @@
 """3-2 途徑比較報告：三條途徑的基本比較、敏感度情境、00646 差距拆解，以及 3-3 代理序列的驗證，
 存到 data/reports/routes_*.csv。
 
-    .venv\\Scripts\\python -m src.routes.report
+    .venv\\Scripts\\python -m src.routes.report              計算並存到 data/reports/
+    .venv\\Scripts\\python -m src.routes.report --publish    另外發布到 results/routes/（網站讀這裡；程式須已 commit）
 
 用語規則（3-2 決定）：00646 與 CSPX 的總差距含期初／期末溢折價與日期對齊，不可整段稱為「途徑 2 的年化成本」；
 可以稱為成本的是拆解後的「基金層級落後」（00646 淨值相對 VOO 扣 30% 股息稅），而且要附上逐年範圍。
@@ -9,7 +10,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+import argparse
 
 import pandas as pd
 
@@ -21,9 +22,16 @@ from src.routes.compare import (
 from src.routes.data import load_route_prices
 from src.routes.nav_gap import decompose, premium_sensitivity
 from src.routes.proxy import backtest_check, proxy_prices, validation_table
+from src.routes.publish import REPORT_DIR as OUT_DIR
+from src.routes.publish import check_clean, publish
 
-OUT_DIR = Path(__file__).resolve().parents[2] / "data" / "reports"
 TICKERS = ["VOO", "SPY", "00646.TW", "CSPX.L"]
+FILES = (
+    [f"routes_{kind}_{mode}.csv" for kind in ("base", "scenarios") for mode in MODES]
+    + [f"routes_transfer_{end}.csv" for end in (END, END_ALT)]
+    + ["routes_nav_gap.csv", "routes_nav_gap_sensitivity.csv", "routes_nav_gap_yearly.csv",
+       "routes_proxy_check.csv", "routes_proxy_backtest.csv"]
+)
 
 
 def yearly_drag(nav: pd.DataFrame, cspx: pd.Series, voo: pd.DataFrame, fx: pd.Series) -> pd.DataFrame:
@@ -36,6 +44,12 @@ def yearly_drag(nav: pd.DataFrame, cspx: pd.Series, voo: pd.DataFrame, fx: pd.Se
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--publish", action="store_true", help="另外發布到 results/routes/")
+    parser.add_argument("--allow-dirty", action="store_true", help="程式有未 commit 的修改仍允許發布")
+    args = parser.parse_args()
+    if args.publish:
+        check_clean(args.allow_dirty)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     prices, fx = load_route_prices(TICKERS), get_fx()
     print(f"期間 {START} ～ {END}；三條途徑一律 t 日收盤決定、t+1 日收盤成交\n")
@@ -91,6 +105,8 @@ def main() -> None:
     print(f"-- 完整回測（含成本與稅，{START}～{END}）：投資人層級 XIRR --")
     print(bt.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
     print(f"\n已存到 {OUT_DIR}")
+    if args.publish:
+        publish("routes", FILES, {"start": START, "end": END, "end_alt": END_ALT, "tickers": TICKERS})
 
 
 if __name__ == "__main__":

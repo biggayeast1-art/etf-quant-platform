@@ -1,0 +1,326 @@
+"""投資規劃頁（3-3）的資料整理：結果範圍、途徑差距 vs 起點差距、依投入金額選途徑。不含 Streamlit，方便測試。
+
+資料全部來自 results/ranges、results/amounts、results/routes（各自有 manifest.json，進 Git），
+網頁上不重跑回測，部署時不需要 data/。顯示用的字串在這裡組好，頁面只負責排版（3-4 換外觀時不必動計算）。
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+
+RESULTS_DIR = Path(__file__).resolve().parents[2] / "results"
+ROUTE_LABELS = {"route1": "途徑 1：複委託 VOO", "route2": "途徑 2：台股 00646", "route3": "途徑 3：IBKR CSPX"}
+MODE_LABELS = {"dca": "定期定額每月 NT$1 萬", "lump": "單筆 NT$100 萬"}
+ESTATE_THRESHOLD_USD = 60_000
+
+# 頁面必備說明（PLAN 3-3）：每一項都要出現在頁面上，測試會檢查
+REQUIRED_NOTES = [
+    "歷史起點互相重疊、不是獨立樣本：起點數很多，但不重疊的期間只有「獨立期間」那麼多段。",
+    "範圍是過去發生過的結果，不代表未來的機率。",
+    "本頁僅供學習與研究，不構成投資建議。",
+    "成本與稅率是今天的假設，套用在過去；數字為名目新台幣（未扣除通膨）。",
+    "2010 年以前（途徑 1）與 2015 年以前（途徑 2、3）沒有實際資料，結果範圍三條途徑都用 SPY 推估的代理序列；"
+    "推估誤差見「資料與假設」。",
+]
+FLAT_CURVE_NOTE = (
+    "損益兩平點只能當成大概的範圍，不是精確門檻：途徑 3 和途徑 1 的差距在兩平點附近變化很慢，"
+    "差距只要有 0.05 個百分點的誤差（匯率時點、報酬路徑），兩平金額就可能差一倍。"
+)
+SHORT_XIRR_NOTE = (
+    "短年期以期末財富為主：定期定額的錢平均只投入一半的時間（1 年期約半年），換算成年化報酬會把漲跌放大，"
+    "所以年化報酬（XIRR）放在次要位置。"
+)
+ONE_YEAR_ROUTE_NOTE = (
+    "1 年期不要拿來比較途徑：途徑 1、3 在入金當天就換成美元、隔天才買，多承受一天的匯率變動"
+    "（例如 2025-05-02 新台幣一天升值 4%），途徑 2 沒有這一天；這是時點造成的雜訊，長期會互相抵銷。"
+)
+
+
+@dataclass
+class Planning:
+    summary: pd.DataFrame  # results/ranges/ranges_summary.csv
+    gaps: pd.DataFrame  # results/ranges/ranges_route_gaps.csv
+    amounts: dict[float, pd.DataFrame]  # 途徑 1 稅率 → results/amounts/routes_amounts_tax{30,15}.csv
+    breakeven: pd.DataFrame
+    horizon: pd.DataFrame
+    proxy_check: pd.DataFrame
+    proxy_backtest: pd.DataFrame
+    manifests: dict[str, dict]
+
+
+def _read(folder: Path, name: str, **kwargs) -> pd.DataFrame:
+    file = folder / name
+    if not file.exists():
+        raise FileNotFoundError(f"找不到 {file}：請先執行對應報告的 --publish（見 docs/USAGE.md）")
+    return pd.read_csv(file, encoding="utf-8-sig", **kwargs)
+
+
+def load_planning(results_dir: Path = RESULTS_DIR) -> Planning:
+    ranges, amounts, routes = (results_dir / n for n in ("ranges", "amounts", "routes"))
+    dates = ["worst_start", "middle_start", "best_start"]
+    manifests = {}
+    for n in ("ranges", "amounts", "routes"):
+        file = results_dir / n / "manifest.json"
+        if not file.exists():
+            raise FileNotFoundError(f"找不到 {file}：請先執行對應報告的 --publish（見 docs/USAGE.md）")
+        manifests[n] = json.loads(file.read_text(encoding="utf-8"))
+    return Planning(
+        summary=_read(ranges, "ranges_summary.csv", parse_dates=dates),
+        gaps=_read(ranges, "ranges_route_gaps.csv"),
+        amounts={0.30: _read(amounts, "routes_amounts_tax30.csv"), 0.15: _read(amounts, "routes_amounts_tax15.csv")},
+        breakeven=_read(amounts, "routes_amounts_breakeven.csv"),
+        horizon=_read(amounts, "routes_amounts_horizon.csv"),
+        proxy_check=_read(routes, "routes_proxy_check.csv"),
+        proxy_backtest=_read(routes, "routes_proxy_backtest.csv"),
+        manifests=manifests,
+    )
+
+
+def data_note(p: Planning) -> str:
+    r, a = p.manifests["ranges"], p.manifests["amounts"]
+    return (f"結果範圍：起點 {r['first_start']} ～ 最後一個期間結束 {r['last_end']}（commit {r['git_commit']}）；"
+            f"依金額選途徑：{a['start']} ～ {a['end']} 實際價格（commit {a['git_commit']}）。"
+            "數字預先算好存在 results/，網頁上不重跑。")
+
+
+# ---------- 格式 ----------
+def wan(v: float) -> str:
+    """新台幣金額 → 「12.7 萬」。"""
+    return "" if pd.isna(v) else f"{v / 10_000:,.1f} 萬"
+
+
+def pct(v: float) -> str:
+    return "" if pd.isna(v) else f"{v * 100:.1f}%"
+
+
+def pp(v: float) -> str:
+    return "" if pd.isna(v) else f"{v:+.2f}"
+
+
+def amount_text(v: float) -> str:
+    """兩平金額：0 = 試算的最小金額就已勝出、inf = 不會勝出（見 BREAKEVEN_NOTE）。"""
+    if v == 0:
+        return "最小金額就勝出"
+    if math.isinf(v):
+        return "不會勝出"
+    return f"NT${v / 10_000:,.1f} 萬"
+
+
+def range_text(values) -> str:
+    """幾種方法的兩平金額 → 範圍文字。全部不會勝出／全部最小就勝出時直接說；混合時說明。"""
+    v = [float(x) for x in values if not pd.isna(x)]
+    if not v:
+        return ""
+    if all(math.isinf(x) for x in v):
+        return "不會勝出"
+    if all(x == 0 for x in v):
+        return "最小金額就勝出"
+    finite = [x for x in v if 0 < x < math.inf]
+    text = f"約 NT${min(finite) / 10_000:,.1f}～{max(finite) / 10_000:,.1f} 萬" if finite else ""
+    if any(x == 0 for x in v):
+        text = (text + "；模擬在試算的最小金額就已勝出") if text else "最小金額就勝出"
+    if any(math.isinf(x) for x in v):
+        text = (text + "；有的算法不會勝出") if text else "不會勝出"
+    return text
+
+
+BREAKEVEN_NOTE = (
+    "「最小金額就勝出」：模擬試算的最小金額（每月 NT$1 萬、單筆 NT$30 萬）就已勝過途徑 1，兩平點在它以下；"
+    "「不會勝出」：模擬試算的最大金額（每月 NT$20 萬、單筆 NT$1,000 萬）仍未勝過，公式則是途徑 3 沒有優勢（優勢為負）。"
+)
+
+
+# ---------- 結果範圍 ----------
+def _rows(summary: pd.DataFrame, mode: str, route: str, shown: bool) -> pd.DataFrame:
+    s = summary[(summary["mode"] == mode) & (summary["route"] == route) & (summary["percentiles_shown"] == shown)]
+    return s.sort_values("years")
+
+
+def short_range_table(summary: pd.DataFrame, mode: str, route: str = "route1") -> pd.DataFrame:
+    """1、3、5 年（獨立期間 >= 5）：投入 → 期末財富的壞／中／好（第 10／50／90 百分位數），與期末低於投入的比例。"""
+    rows = []
+    for _, r in _rows(summary, mode, route, True).iterrows():
+        rows.append({
+            "投資年數": f"{r['years']} 年", "投入": wan(r["invested"]),
+            "壞（第 10 百分位）": wan(r["p10_wealth"]), "中（第 50 百分位）": wan(r["p50_wealth"]),
+            "好（第 90 百分位）": wan(r["p90_wealth"]), "期末低於投入的起點": f"{r['share_loss']:.0%}",
+            "起點數": int(r["starts"]), "獨立期間（段）": f"{r['independent']:.1f}",
+        })
+    return pd.DataFrame(rows)
+
+
+def short_range_xirr(summary: pd.DataFrame, mode: str, route: str = "route1") -> pd.DataFrame:
+    """次要：同一批起點的年化報酬（XIRR），含最差、最好的起點日期。"""
+    rows = []
+    for _, r in _rows(summary, mode, route, True).iterrows():
+        rows.append({
+            "投資年數": f"{r['years']} 年", "壞（第 10 百分位）": pct(r["p10_xirr"]), "中（第 50 百分位）": pct(r["p50_xirr"]),
+            "好（第 90 百分位）": pct(r["p90_xirr"]),
+            "最差": f"{pct(r['worst_xirr'])}（{r['worst_start'].date()} 起）",
+            "最好": f"{pct(r['best_xirr'])}（{r['best_start'].date()} 起）",
+        })
+    return pd.DataFrame(rows)
+
+
+def long_range_table(summary: pd.DataFrame, mode: str, route: str = "route1") -> pd.DataFrame:
+    """10、15、20 年（獨立期間 < 5）：只列實際的最差／中間／最好結果與起點日期，不顯示分位數。"""
+    rows = []
+    for _, r in _rows(summary, mode, route, False).iterrows():
+        row = {"投資年數": f"{r['years']} 年", "起點數": int(r["starts"]), "獨立期間（段）": f"{r['independent']:.1f}",
+               "投入": wan(r["invested"])}
+        for key, label in (("worst", "最差"), ("middle", "中間"), ("best", "最好")):
+            row[label] = f"{wan(r[f'{key}_wealth'])}（年化 {pct(r[f'{key}_xirr'])}，{r[f'{key}_start'].date()} 起）"
+        row["期末低於投入的起點"] = f"{r['share_loss']:.0%}"
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def long_range_note(summary: pd.DataFrame, mode: str, route: str = "route1") -> str:
+    """最長年數的起點數 vs 獨立期間數（由資料算，不寫死）。"""
+    r = _rows(summary, mode, route, False).iloc[-1]
+    return (f"例如 {r['years']} 年期有 {int(r['starts'])} 個起點，但資料期間只容得下約 {r['independent']:.1f} 段"
+            f"不重疊的 {r['years']} 年：這些結果大多是同一段歷史，不能當成「機率」。"
+            "資料從 2000 年開始、一開始就遇到兩次大跌，結果偏悲觀。")
+
+
+# ---------- 比例：起點差距 vs 途徑差距 ----------
+RATIO_ITEMS = {  # 圖例用短名稱；完整定義寫在圖下方的說明
+    "start": "起點：最好 − 最差",
+    "route3": "途徑 3 − 途徑 1",
+    "route2": "途徑 2 − 途徑 1",
+}
+
+
+def ratio_data(gaps: pd.DataFrame, mode: str, min_years: int = 3) -> pd.DataFrame:
+    """長表（年數、項目、差距 pp、差距大小 = 絕對值）。1 年期的途徑差距是匯率時點雜訊，不放進來。"""
+    g = gaps[(gaps["mode"] == mode) & (gaps["years"] >= min_years)].sort_values("years")
+    rows = []
+    for _, r in g.iterrows():
+        values = {
+            "start": r["route1_best_minus_worst"],
+            "route3": r["route3_minus_route1_median"],
+            "route2": r["route2_minus_route1_median"],
+        }
+        for key, v in values.items():
+            rows.append({"投資年數": f"{int(r['years'])} 年", "years": int(r["years"]), "項目": RATIO_ITEMS[key],
+                         "差距（pp）": float(v), "差距大小（pp）": abs(float(v))})
+    return pd.DataFrame(rows)
+
+
+def ratio_table(gaps: pd.DataFrame, mode: str, min_years: int = 3) -> pd.DataFrame:
+    """寬表：每個年數一列，起點差距、兩個途徑差距（含同一起點的最小～最大）、倍數。"""
+    g = gaps[(gaps["mode"] == mode) & (gaps["years"] >= min_years)].sort_values("years")
+    rows = []
+    for _, r in g.iterrows():
+        route_max = max(abs(r["route3_minus_route1_median"]), abs(r["route2_minus_route1_median"]))
+        rows.append({
+            "投資年數": f"{int(r['years'])} 年",
+            "最好與最差起點的差距": f"{r['route1_best_minus_worst']:.1f}",
+            "途徑 3 − 途徑 1": f"{pp(r['route3_minus_route1_median'])}"
+                              f"（{pp(r['route3_minus_route1_min'])}～{pp(r['route3_minus_route1_max'])}）",
+            "途徑 2 − 途徑 1": f"{pp(r['route2_minus_route1_median'])}"
+                              f"（{pp(r['route2_minus_route1_min'])}～{pp(r['route2_minus_route1_max'])}）",
+            "起點差距 ÷ 最大的途徑差距": f"{r['route1_best_minus_worst'] / route_max:.0f} 倍",
+        })
+    return pd.DataFrame(rows)
+
+
+def ratio_message(gaps: pd.DataFrame, mode: str, min_years: int = 10) -> str:
+    """一句話：10 年以上，起點的影響 vs 途徑的影響（數字由資料算，不寫死）。"""
+    g = gaps[(gaps["mode"] == mode) & (gaps["years"] >= min_years)]
+    route = g[["route3_minus_route1_median", "route2_minus_route1_median"]].abs().max().max()
+    start_lo, start_hi = g["route1_best_minus_worst"].min(), g["route1_best_minus_worst"].max()
+    return (f"投資 {min_years} 年以上：途徑之間的差距（同一起點的中位數）每年最多約 {route:.1f} 個百分點；"
+            f"同一年數裡最好與最差的起點卻相差 {start_lo:.1f}～{start_hi:.1f} 個百分點。"
+            "持續投資、投資多久，影響遠大於選哪一條途徑。")
+
+
+# ---------- 依投入金額選途徑 ----------
+def amount_table(amounts: pd.DataFrame, mode: str) -> pd.DataFrame:
+    a = amounts[amounts["mode"] == mode].sort_values("amount")
+    return pd.DataFrame({
+        "金額": a["amount"].map(lambda v: f"NT${v / 10_000:,.0f} 萬"),
+        "途徑 1": a["途徑 1 XIRR"].map(pct), "途徑 2": a["途徑 2 XIRR"].map(pct), "途徑 3": a["途徑 3 XIRR"].map(pct),
+        "途徑 3 匯款間隔": a["途徑 3 匯款間隔（月）"].map(lambda k: f"每 {int(k)} 個月" if mode == "dca" else "一次"),
+        "途徑 3 − 途徑 1（pp）": a["途徑 3 − 途徑 1（pp）"].map(pp),
+        "途徑 2 − 途徑 1（pp）": a["途徑 2 − 途徑 1（pp）"].map(pp),
+        "勝出": a["勝出"],
+        "途徑 1 超過 6 萬美元": a["途徑 1 超過 6 萬美元"].fillna("未超過"),
+    }).reset_index(drop=True)
+
+
+BREAKEVEN_METHODS = ("模擬", "公式（實現優勢）", "公式（期間殖利率）")
+
+
+def breakeven_table(breakeven: pd.DataFrame) -> pd.DataFrame:
+    """匯款費 × 途徑 1 股息稅：每月、單筆的兩平金額範圍（模擬與兩種公式的最小～最大）。"""
+    rows = []
+    for _, r in breakeven.sort_values(["途徑 1 股息稅", "匯款費"], ascending=[False, True]).iterrows():
+        row = {"途徑 1 股息稅": f"{r['途徑 1 股息稅']:.0%}", "匯款費": f"NT${r['匯款費']:,.0f}"}
+        for label in ("每月", "單筆"):
+            row[f"{label}投入的兩平點"] = range_text([r[f"{label}・{m}"] for m in BREAKEVEN_METHODS])
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def yield_table(breakeven: pd.DataFrame, tax: float = 0.30) -> pd.DataFrame:
+    """殖利率敏感度（公式）：殖利率越低，少扣的股息稅越少，兩平點越高。"""
+    b = breakeven[breakeven["途徑 1 股息稅"] == tax].sort_values("匯款費")
+    cols = [c for c in b.columns if c.startswith("每月・公式（殖利率")]
+    out = pd.DataFrame({"匯款費": b["匯款費"].map(lambda v: f"NT${v:,.0f}")})
+    for c in cols:
+        out[c.replace("每月・公式（", "").rstrip("）")] = b[c].map(amount_text).to_numpy()
+    return out.reset_index(drop=True)
+
+
+def horizon_table(horizon: pd.DataFrame) -> pd.DataFrame:
+    """投資年數與每月兩平點（代理序列，每個年數只有一段歷史）：以範圍呈現。"""
+    cols = ["每月兩平・模擬", "每月兩平・公式（實現優勢）", "每月匯款兩平・模擬"]
+    return pd.DataFrame({
+        "投資年數": horizon["投資年數"].map(lambda y: f"{y} 年"),
+        "期間": horizon["期間"],
+        "期間殖利率": horizon["期間殖利率"].map(pct),
+        "每月投入的兩平點": [range_text(r[cols]) for _, r in horizon.iterrows()],
+    })
+
+
+def estate_warning_text(amounts: pd.DataFrame) -> str:
+    """一個提醒框的內容（沒有任何金額超過時回傳空字串）。"""
+    items = estate_warnings(amounts)
+    if not items:
+        return ""
+    return ("**美國遺產稅提醒（途徑 1）**：以下金額的持有市值會超過 6 萬美元（非美國居民須申報遺產稅，稅率 18%～40%；"
+            "不放進報酬計算）\n" + "\n".join(f"- {i}" for i in items))
+
+
+def estate_warnings(amounts: pd.DataFrame) -> list[str]:
+    """途徑 1 持有超過 6 萬美元的金額與日期（美國遺產稅風險，不放進報酬）。"""
+    out = []
+    for _, r in amounts.sort_values(["mode", "amount"]).iterrows():
+        d = r["途徑 1 超過 6 萬美元"]
+        if isinstance(d, str) and d not in ("", "未超過"):
+            kind = "每月" if r["mode"] == "dca" else "單筆"
+            out.append(f"{kind} NT${r['amount'] / 10_000:,.0f} 萬：{d} 起持有超過 6 萬美元")
+    return out
+
+
+def proxy_tables(check: pd.DataFrame, backtest: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """代理序列 vs 實際資料（重疊期間）的誤差，給「資料與假設」。"""
+    c = pd.DataFrame({
+        "比較": check["比較"],
+        "重疊期間": check["start"].str[:7] + "～" + check["end"].str[:7],
+        "年化差距（pp）": (check["annual_gap"] * 100).map(pp),
+        "逐年差距（pp）": [f"{pp(a * 100)}～{pp(b * 100)}" for a, b in zip(check["year_min"], check["year_max"])],
+        "追蹤誤差（月，年化）": check["tracking_error"].map(pct),
+    })
+    b = pd.DataFrame({
+        "方案": backtest["方案"], "途徑": backtest["途徑"],
+        "實際": backtest["XIRR（實際）"].map(pct), "代理": backtest["XIRR（代理）"].map(pct),
+        "代理 − 實際（pp）": backtest["代理 − 實際（pp）"].map(pp),
+    })
+    return c, b

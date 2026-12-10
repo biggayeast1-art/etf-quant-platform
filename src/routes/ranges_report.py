@@ -11,12 +11,7 @@
 from __future__ import annotations
 
 import argparse
-import json
-import shutil
-import subprocess
 import time
-from datetime import datetime
-from pathlib import Path
 
 import pandas as pd
 
@@ -24,14 +19,13 @@ from src.data.fx import get_fx
 from src.routes.compare import END
 from src.routes.data import load_route_prices
 from src.routes.proxy import proxy_prices
+from src.routes.publish import REPORT_DIR as OUT_DIR
+from src.routes.publish import check_clean, publish
 from src.routes.ranges import (
     AMOUNTS, HORIZONS, MIN_INDEPENDENT_FOR_PERCENTILES, ROUTE3_INTERVAL, default_workers, route_gaps, run_all,
     summarize,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
-OUT_DIR = ROOT / "data" / "reports"
-PUBLISH_DIR = ROOT / "results" / "ranges"
 FILES = ["ranges_runs.csv", "ranges_summary.csv", "ranges_route_gaps.csv"]
 LABELS = {"route1": "途徑 1", "route2": "途徑 2", "route3": "途徑 3"}
 
@@ -61,35 +55,14 @@ def print_summary(summary: pd.DataFrame) -> None:
             print(head + body + ends)
 
 
-def dirty_files() -> list[str]:
-    """未 commit 的檔案（results/ranges/ 本身除外）。"""
-    out = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True, cwd=ROOT).stdout
-    return [line[3:] for line in out.splitlines() if not line[3:].startswith("results/ranges")]
-
-
-def publish(params: dict) -> None:
-    PUBLISH_DIR.mkdir(parents=True, exist_ok=True)
-    for f in FILES:
-        shutil.copy2(OUT_DIR / f, PUBLISH_DIR / f)
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT)
-    manifest = {
-        "created": datetime.now().isoformat(timespec="seconds"),
-        "git_commit": commit.stdout.strip(),
-        **params,
-        "files": FILES,
-    }
-    (PUBLISH_DIR / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"已複製到 {PUBLISH_DIR}")
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=int, default=default_workers(), help="平行程序數；1 = 單核心")
     parser.add_argument("--publish", action="store_true", help="另外複製到 results/ranges/")
     parser.add_argument("--allow-dirty", action="store_true", help="程式有未 commit 的修改仍允許 publish")
     args = parser.parse_args()
-    if args.publish and not args.allow_dirty and dirty_files():
-        raise SystemExit(f"有未 commit 的檔案，manifest 的 commit 會對不到程式：{dirty_files()}")
+    if args.publish:
+        check_clean(args.allow_dirty)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     spy, fx = load_route_prices(["SPY"])["SPY"], get_fx()
@@ -116,7 +89,7 @@ def main() -> None:
               f"｜途徑 1 最好 − 最差起點 {r['route1_best_minus_worst']:.1f}")
     print(f"\n已存到 {OUT_DIR}")
     if args.publish:
-        publish({
+        publish("ranges", FILES, {
             "end": END, "horizons": list(HORIZONS), "amounts_twd": AMOUNTS, "route3_interval_months": ROUTE3_INTERVAL,
             "min_independent_for_percentiles": MIN_INDEPENDENT_FOR_PERCENTILES,
             "prices": "proxy series from SPY (src/routes/proxy.py)",

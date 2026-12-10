@@ -32,14 +32,14 @@ python -m venv .venv
 | 穩健性檢查：動能參數網格、樣本內／外、滾動起始日、逐一移除標的、60/40 敏感度（約 1～2 分鐘） | `.venv\Scripts\python -m src.backtest.robustness_report`（單核心加 `--workers 1`） |
 | 總表：2-1～2-5 所有策略的 Sharpe、Sortino、Calmar、alpha／beta、顯著性（10／20 年、美元與新台幣） | `.venv\Scripts\python -m src.backtest.summary_report`（新台幣預設用商業本票利率；改固定利率加 `--rf-twd 0.01`） |
 | 再平衡：SPY 60%＋IEF 40%，近 10／20 年，換手率與成本、IEF 稅率對照 | `.venv\Scripts\python -m src.backtest.rebalance_report`（保守成本加 `--preset conservative`） |
-| 啟動網站（篩選器、回測工具、研究結論、穩健性檢查） | `.venv\Scripts\python -m streamlit run app/main.py`（瀏覽器開 http://localhost:8501，關閉按 Ctrl+C） |
+| 啟動網站（篩選器、回測工具、投資規劃、研究結論、穩健性檢查） | `.venv\Scripts\python -m streamlit run app/main.py`（瀏覽器開 http://localhost:8501，關閉按 Ctrl+C） |
 | 產生新的研究結果版本（重跑總表＋穩健性，約 2 分鐘；不可覆蓋舊版本；工作目錄要先 commit，否則拒絕執行） | `.venv\Scripts\python -m src.research.snapshot build v3` |
 | 有未提交修改時仍要產生（manifest 會註記「有未提交的修改」，不建議用於正式版本） | `.venv\Scripts\python -m src.research.snapshot build v3 --allow-dirty` |
 | 檢查某版本的研究結論是否都還成立 | `.venv\Scripts\python -m src.research.claims v3`（不寫版本＝目前網頁用的版本） |
 | 網頁改用某版本（findings.md 不能是草稿、結論檢查要全部通過） | `.venv\Scripts\python -m src.research.snapshot use v3` |
 | 下載 00646 每日淨值與市價（元大投信官網，存到 data/nav/） | `.venv\Scripts\python -m src.data.nav` |
-| 投資途徑比較：複委託 VOO／台股 00646／IBKR CSPX，單筆與定期定額、敏感度情境、途徑 3 每月／每季／每年匯款、00646 差距拆解、3-3 代理序列驗證（結果存到 data/reports/routes_*.csv） | `.venv\Scripts\python -m src.routes.report`（第一次會自動下載 00646、CSPX 價格） |
-| 依投入金額選途徑：每月 NT$1～20 萬、單筆 NT$30～1,000 萬，途徑 3 的最佳匯款頻率、損益兩平金額（模擬與公式）、匯款費與預扣稅敏感度、投資年數（結果存到 data/reports/routes_amounts_*.csv，約 1 分鐘） | `.venv\Scripts\python -m src.routes.amounts_report` |
+| 投資途徑比較：複委託 VOO／台股 00646／IBKR CSPX，單筆與定期定額、敏感度情境、途徑 3 每月／每季／每年匯款、00646 差距拆解、3-3 代理序列驗證（結果存到 data/reports/routes_*.csv） | `.venv\Scripts\python -m src.routes.report`（第一次會自動下載 00646、CSPX 價格；加 `--publish` 發布到 results/routes/，程式須已 commit） |
+| 依投入金額選途徑：每月 NT$1～20 萬、單筆 NT$30～1,000 萬，途徑 3 的最佳匯款頻率、損益兩平金額（模擬與公式）、匯款費與預扣稅敏感度、投資年數（結果存到 data/reports/routes_amounts_*.csv，約 1 分鐘） | `.venv\Scripts\python -m src.routes.amounts_report`（加 `--publish` 發布到 results/amounts/，程式須已 commit） |
 | 結果範圍：2000 年起每個月初一個起點，投資 1～20 年的好／中／壞（新台幣、含成本與稅；結果存到 data/reports/ranges_*.csv，約 2 分鐘） | `.venv\Scripts\python -m src.routes.ranges_report`（加 `--publish` 複製到 results/ranges/，程式須已 commit） |
 | 跑測試 | `.venv\Scripts\python -m pytest` |
 

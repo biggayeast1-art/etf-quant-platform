@@ -21,6 +21,7 @@ pages = {
     "工具": [
         st.Page(VIEWS / "screener.py", title="ETF 篩選器", default=True),
         st.Page(VIEWS / "backtest.py", title="回測工具"),
+        st.Page(VIEWS / "planning.py", title="投資規劃（結果範圍與途徑）"),
     ],
     "研究結論": [
         st.Page(VIEWS / "findings.py", title="研究結論"),
