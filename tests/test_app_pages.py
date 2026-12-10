@@ -81,3 +81,10 @@ def test_backtest_page_custom_period():
     at.radio[2].set_value("custom").run()  # 期間：自訂（預設 2010-01-01 起；不合法輸入的錯誤訊息由 test_web_backtest 測）
     at = submit(at)
     assert not at.exception
+
+
+def test_findings_page_summary_and_github_link():
+    at = page("findings").run()
+    assert any(h.value == "一分鐘摘要" for h in at.subheader)
+    text = " ".join(m.value for m in at.markdown)
+    assert "github.com/biggayeast1-art/etf-quant-platform/blob/main/src/research/claims.py" in text

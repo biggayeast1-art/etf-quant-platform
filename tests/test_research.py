@@ -146,3 +146,20 @@ def test_counts_name_their_units():
     assert "3 個起點（2006、2007、2008 年）× 2 種成本情境" in details["momentum-vs-equal"]
     assert "3 個策略 × 11 個起點 × 2 種成本情境" in details["tax"]
     assert "3 個起點 × 2 種成本情境" in details["abs-momentum"]
+
+
+def test_one_minute_summary_has_no_jargon():
+    """一分鐘摘要給一般投資人：3～5 句、不出現 z、t、alpha 等統計術語（技術細節留在各卡片）。"""
+    from src.web.research import one_minute_summary
+
+    summary = one_minute_summary(load().findings())
+    assert summary is not None
+    lines = [x for x in summary.splitlines() if x.strip()]
+    assert 3 <= len(lines) <= 5
+    for term in ("alpha", "Sharpe", "|z|", "|t|", " z ", " t ", "t 值", "檢定", "Memmel", "beta"):
+        assert term not in summary, term
+
+
+def test_current_version_built_from_clean_commit():
+    m = load().manifest
+    assert m.get("git_dirty") is False and "未提交" not in m["git_commit"]

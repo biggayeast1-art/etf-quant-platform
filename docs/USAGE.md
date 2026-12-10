@@ -33,9 +33,10 @@ python -m venv .venv
 | 總表：2-1～2-5 所有策略的 Sharpe、Sortino、Calmar、alpha／beta、顯著性（10／20 年、美元與新台幣） | `.venv\Scripts\python -m src.backtest.summary_report`（新台幣預設用商業本票利率；改固定利率加 `--rf-twd 0.01`） |
 | 再平衡：SPY 60%＋IEF 40%，近 10／20 年，換手率與成本、IEF 稅率對照 | `.venv\Scripts\python -m src.backtest.rebalance_report`（保守成本加 `--preset conservative`） |
 | 啟動網站（篩選器、回測工具、研究結論、穩健性檢查） | `.venv\Scripts\python -m streamlit run app/main.py`（瀏覽器開 http://localhost:8501，關閉按 Ctrl+C） |
-| 產生新的研究結果版本（重跑總表＋穩健性，約 2 分鐘；不可覆蓋舊版本） | `.venv\Scripts\python -m src.research.snapshot build v2` |
-| 檢查某版本的研究結論是否都還成立 | `.venv\Scripts\python -m src.research.claims v2`（不寫版本＝目前網頁用的版本） |
-| 網頁改用某版本（findings.md 不能是草稿、結論檢查要全部通過） | `.venv\Scripts\python -m src.research.snapshot use v2` |
+| 產生新的研究結果版本（重跑總表＋穩健性，約 2 分鐘；不可覆蓋舊版本；工作目錄要先 commit，否則拒絕執行） | `.venv\Scripts\python -m src.research.snapshot build v3` |
+| 有未提交修改時仍要產生（manifest 會註記「有未提交的修改」，不建議用於正式版本） | `.venv\Scripts\python -m src.research.snapshot build v3 --allow-dirty` |
+| 檢查某版本的研究結論是否都還成立 | `.venv\Scripts\python -m src.research.claims v3`（不寫版本＝目前網頁用的版本） |
+| 網頁改用某版本（findings.md 不能是草稿、結論檢查要全部通過） | `.venv\Scripts\python -m src.research.snapshot use v3` |
 | 跑測試 | `.venv\Scripts\python -m pytest` |
 
 指令開頭的 `.venv\Scripts\python` 代表「用專案虛擬環境裡的 Python」，不需要先啟動虛擬環境。
