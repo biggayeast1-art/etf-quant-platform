@@ -1,4 +1,5 @@
-"""3-2 途徑比較報告：三條途徑的基本比較、敏感度情境、00646 差距拆解，存到 data/reports/routes_*.csv。
+"""3-2 途徑比較報告：三條途徑的基本比較、敏感度情境、00646 差距拆解，以及 3-3 代理序列的驗證，
+存到 data/reports/routes_*.csv。
 
     .venv\\Scripts\\python -m src.routes.report
 
@@ -19,6 +20,7 @@ from src.routes.compare import (
 )
 from src.routes.data import load_route_prices
 from src.routes.nav_gap import decompose, premium_sensitivity
+from src.routes.proxy import backtest_check, proxy_prices, validation_table
 
 OUT_DIR = Path(__file__).resolve().parents[2] / "data" / "reports"
 TICKERS = ["VOO", "SPY", "00646.TW", "CSPX.L"]
@@ -75,6 +77,19 @@ def main() -> None:
           f"期末 {d['premium_end']:+.2%}，只跟這兩天有關，不是每年的成本")
     print(f"期初／期末各移動 ±1 天：總差距 {sens['gap_total'].min() * 100:.2f}～{sens['gap_total'].max() * 100:.2f}、"
           f"② {sens['gap_fund_drag'].min() * 100:.2f}～{sens['gap_fund_drag'].max() * 100:.2f}")
+
+    print("\n== 3-3 代理序列（用 SPY 推估 2000 年起的三條途徑）與實際資料的差距 ==")
+    check = validation_table(prices["SPY"], prices, nav, fx, END)
+    check.to_csv(OUT_DIR / "routes_proxy_check.csv", encoding="utf-8-sig", index=False)
+    for _, r in check.iterrows():
+        print(f"{r['比較']:<22} {r['start'].date()}～{r['end'].date()}  年化差距 {r['annual_gap'] * 100:+.2f}  "
+              f"追蹤誤差 {r['tracking_error'] * 100:.2f}%  逐年 {r['year_min'] * 100:+.2f}～{r['year_max'] * 100:+.2f}"
+              f"（{r['n_years']} 年，個百分點；正值 = 代理高估）")
+    print("途徑 2 的基金落後 0.60 是用同一段期間量出來的（校準），年化差距接近 0 是設計使然；看逐年差距與追蹤誤差。")
+    bt = backtest_check(prices, proxy_prices(prices["SPY"], fx), fx, START, END)
+    bt.to_csv(OUT_DIR / "routes_proxy_backtest.csv", encoding="utf-8-sig", index=False)
+    print(f"-- 完整回測（含成本與稅，{START}～{END}）：投資人層級 XIRR --")
+    print(bt.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
     print(f"\n已存到 {OUT_DIR}")
 
 
