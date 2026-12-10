@@ -219,10 +219,11 @@ class _Engine:
         mark.update({t: prices[t] for t in tradable})
         nav = self.pf.nav(mark)  # 成交前一刻的淨值
         if keep:
-            for t in keep:  # 保留部位：也用不偷看的估值（開盤成交用前一日收盤；當天可成交就用成交價）
+            for t in sorted(keep):  # 保留部位：也用不偷看的估值（開盤成交用前一日收盤；當天可成交就用成交價）
                 if t not in mark:
                     mark[t] = self._mark_price(t, mark_day)
-            budget = nav - sum(self.pf.shares[t] * mark[t] for t in keep)
+            # sorted：集合的走訪順序每個程序不同（字串雜湊隨機），浮點數加總順序要固定，平行與單核心才逐位元相同
+            budget = nav - sum(self.pf.shares[t] * mark[t] for t in sorted(keep))
             total = sum(w for w in targets.values() if w > 0)
             factor = budget / nav / total if total > 0 and nav > 0 else 0.0
             targets = {t: w * factor for t, w in targets.items()}
@@ -340,7 +341,7 @@ class _Engine:
         """
         mark_day = i - 1 if self.cfg.execution == "next_open" else i
         value = {}
-        for t in set(self.pf.held()) | set(tickers):
+        for t in sorted(set(self.pf.held()) | set(tickers)):  # 排序：加總順序固定（集合順序隨程序而變）
             price = prices.get(t, np.nan)
             if np.isnan(price):
                 price = self._mark_price(t, mark_day)

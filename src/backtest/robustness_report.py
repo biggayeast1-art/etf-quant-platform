@@ -228,10 +228,11 @@ GRID_FMT = {"年化報酬": "{:.2%}", "Sharpe": "{:.2f}", "最大回撤": "{:.1%
             "樣本內 Sharpe": "{:.2f}", "樣本外 Sharpe": "{:.2f}"}
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="2-7 穩健性檢查")
     parser.add_argument("--workers", type=int, default=default_workers(), help="平行程序數；1 = 單核心")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    tests: list[dict] = []  # 顯著性檢定結果（研究結果版本與 claims 檢查用）
 
     market = load_market(list(dict.fromkeys(POOL + ["TLT", SAFE])))
     dtb3 = get_dtb3()
@@ -291,6 +292,8 @@ def main() -> None:
         answers["q1"].append(f"{preset}：事先固定 Sharpe {df.loc[PREFIXED_NAME, 'Sharpe']:.2f}，網格中位數 {df['Sharpe'].median():.2f}，"
                              f"百分位 {percentile_rank(df['Sharpe'], PREFIXED_NAME):.0%}（第 {df.loc[PREFIXED_NAME, '全期排名']} 名／72）")
         answers["q4"].append(f"{preset}：網格最佳 vs 事先固定 z = {z_best:+.2f}；事先固定 vs 中位數 z = {z_med:+.2f}")
+        tests += [{"成本": preset, "檢定": "網格最佳 vs 事先固定（全期）", "A": best, "B": PREFIXED_NAME, "z": z_best},
+                  {"成本": preset, "檢定": "事先固定 vs 網格中位數（全期）", "A": PREFIXED_NAME, "B": med, "z": z_med}]
         answers["q2"].append(f"{preset}：網格中贏過等權重的比例 Sharpe {df['Sharpe 勝'].mean():.0%}、年化 {df['年化勝'].mean():.0%}")
 
     # ===== 2. 樣本內／外 =====
@@ -300,6 +303,7 @@ def main() -> None:
         best_is = df["樣本內 Sharpe"].idxmax()
         top5 = df.sort_values("樣本內 Sharpe", ascending=False).head(5)
         rho = spearman(df["樣本內 Sharpe"], df["樣本外 Sharpe"])
+        tests.append({"成本": preset, "檢定": "樣本內外 Sharpe 排名相關（Spearman）", "A": "72 組", "B": "", "z": rho})
         z = memmel_z(out[("grid", preset, df.loc[best_is, "combo"])].units_usd, out[("grid", preset, PREFIXED)].units_usd, dtb3,
                      market.dates, start=is_end)
         print(f"===== 2. 樣本內 {start.date()}～{is_end.date()} ／樣本外 {is_end.date()}～（{preset}）=====")
@@ -308,6 +312,7 @@ def main() -> None:
         print(f"事先固定：樣本內第 {df.loc[PREFIXED_NAME, '樣本內排名']} 名（{df.loc[PREFIXED_NAME, '樣本內 Sharpe']:.2f}）、"
               f"樣本外第 {df.loc[PREFIXED_NAME, '樣本外排名']} 名（{df.loc[PREFIXED_NAME, '樣本外 Sharpe']:.2f}）")
         print(f"樣本外：樣本內最佳 vs 事先固定 Memmel z = {z:+.2f}")
+        tests.append({"成本": preset, "檢定": "樣本外：樣本內最佳 vs 事先固定", "A": best_is, "B": PREFIXED_NAME, "z": z})
         print(f"72 組樣本內與樣本外 Sharpe 的排名相關（Spearman）= {rho:+.2f}；"
               f"樣本外 Sharpe 中位數 {df['樣本外 Sharpe'].median():.2f}；"
               f"贏過等權重比例 樣本內 {df['樣本內 勝等權重'].mean():.0%} → 樣本外 {df['樣本外 勝等權重'].mean():.0%}")
@@ -324,6 +329,7 @@ def main() -> None:
             for name in ROLL_STRATEGIES:
                 o = out[("roll", preset, year, name)]
                 st = period_stats(o.units_usd, dtb3)
+                twd = period_stats(o.units_twd, dtb3)  # 只取年化與回撤（Sharpe 欄位用的是美元利率，不使用）
                 c = o.costs_twd
                 total = sum(c.values())
                 roll_rows.append({
@@ -333,6 +339,7 @@ def main() -> None:
                     "預扣稅占比": c["withholding_tax_twd"] / total if total else np.nan,
                     "交易成本占比": (c["commission_twd"] + c["slippage_twd"]) / total if total else np.nan,
                     "換匯占比": c["fx_spread_twd"] / total if total else np.nan,
+                    "年化報酬（新台幣）": twd["cagr"], "最大回撤（新台幣）": twd["max_drawdown"],
                 })
     roll = pd.DataFrame(roll_rows)
     roll.to_csv(REPORT_DIR / "robustness_rolling.csv", index=False, encoding="utf-8-sig")
@@ -400,6 +407,8 @@ def main() -> None:
           f"QQQ {moved['QQQ']:+.3f}、GLD {moved['GLD']:+.3f}；「動能−等權重」正負號改變 {flip}/9 次\n")
     answers["q3"].append(f"Sharpe 變化 {moved.min():+.3f}（拿掉 {moved.idxmin()}）～{moved.max():+.3f}（拿掉 {moved.idxmax()}），"
                          f"QQQ {moved['QQQ']:+.3f}、GLD {moved['GLD']:+.3f}；相對等權重的正負號改變 {flip}/9 次")
+
+    pd.DataFrame(tests).to_csv(REPORT_DIR / "robustness_tests.csv", index=False, encoding="utf-8-sig")
 
     # ===== 5. 60/40 敏感度 =====
     sens_rows = []

@@ -1,0 +1,96 @@
+"""研究結果版本與結論檢查（2-8）：進 Git 的 results/ 必須完整、文字與 claims 一致、claims 全部通過。"""
+
+import json
+import re
+import shutil
+
+import pandas as pd
+import pytest
+
+from src.research import snapshot as snap_mod
+from src.research.claims import CLAIMS, KINDS, check_all
+from src.research.snapshot import DRAFT_MARK, FILES, current_version, load, use
+
+
+def test_current_version_is_complete():
+    snap = load()
+    assert snap.version == current_version()
+    for name in FILES + ["manifest.json", "findings.md"]:
+        assert (snap.path / name).exists(), name
+    data = snap.manifest["data"]
+    for key in ("prices_end", "dtb3_end", "twd_cp_end"):
+        assert data[key]  # 頁面要顯示資料截至日期
+    assert DRAFT_MARK not in snap.findings()
+
+
+def test_every_claim_has_text_and_every_text_has_claim():
+    text = load().findings()
+    ids_in_text = re.findall(r"^## \[([\w-]+)\]", text, flags=re.M)
+    assert sorted(ids_in_text) == sorted(c.id for c in CLAIMS)
+    assert all(c.kind in KINDS for c in CLAIMS)
+    assert len({c.id for c in CLAIMS}) == len(CLAIMS)
+
+
+def test_all_claims_pass_on_current_version():
+    failed = [(r.claim.id, r.detail) for r in check_all(load()) if not r.passed]
+    assert failed == []
+
+
+@pytest.fixture
+def copied(tmp_path):
+    src = load()
+    dst = tmp_path / src.version
+    shutil.copytree(src.path, dst)
+    (tmp_path / "CURRENT").write_text(src.version, encoding="utf-8")
+    return tmp_path, src.version
+
+
+def test_claim_fails_when_data_contradicts_it(copied):
+    root, version = copied
+    path = root / version / "robustness_rolling.csv"
+    r = pd.read_csv(path, encoding="utf-8-sig")
+    # 假設某個不含 2008 的起點，絕對動能讓回撤大幅改善 → 「只對緩慢空頭有效」不再成立
+    row = (r["策略"] == "動能＋絕對動能") & (r["起點"] == 2015) & (r["成本"] == "mainstream")
+    r.loc[row, "最大回撤"] = -0.10
+    r.to_csv(path, index=False, encoding="utf-8-sig")
+    results = {x.claim.id: x for x in check_all(load(version, root))}
+    assert not results["abs-momentum"].passed
+    assert results["tax"].passed  # 其他結論不受影響
+
+
+def test_use_refuses_draft_and_failed_claims(copied):
+    root, version = copied
+    findings = root / version / "findings.md"
+    original = findings.read_text(encoding="utf-8")
+    findings.write_text(DRAFT_MARK + "\n" + original, encoding="utf-8")
+    with pytest.raises(ValueError, match="草稿"):
+        use(version, root)
+    findings.write_text(original, encoding="utf-8")
+    path = root / version / "robustness_6040.csv"
+    sens = pd.read_csv(path, encoding="utf-8-sig")
+    sens.loc[0, "Sharpe"] += 1.0  # 讓再平衡方式的差距變大
+    sens.to_csv(path, index=False, encoding="utf-8-sig")
+    with pytest.raises(ValueError, match="rebalance"):
+        use(version, root)
+
+
+def test_build_refuses_to_overwrite(copied):
+    root, version = copied
+    with pytest.raises(FileExistsError, match="不可覆蓋"):
+        snap_mod.build(version, results_dir=root)
+
+
+def test_manifest_is_json():
+    m = json.loads((load().path / "manifest.json").read_text(encoding="utf-8"))
+    assert m["version"] == load().version
+
+
+def test_qqq_claim_fails_when_another_strategy_is_significant_in_both_currencies(copied):
+    root, version = copied
+    for currency in ("USD", "TWD"):
+        path = root / version / f"summary_20y_{currency}.csv"
+        t = pd.read_csv(path, encoding="utf-8-sig", index_col=0)
+        t.loc["買進持有 SPY 60%＋IEF 40%", "alpha t"] = 2.5
+        t.to_csv(path, encoding="utf-8-sig")
+    results = {x.claim.id: x for x in check_all(load(version, root))}
+    assert not results["qqq"].passed

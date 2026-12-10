@@ -221,10 +221,11 @@ def test_benchmark_self_regression_on_backtest():
     market, _ = random_market(n=500)
     r = run_backtest(BuyAndHold("AAA"), market, BacktestConfig())
     for currency in ("USD", "TWD"):
-        m = r.risk_metrics(currency, r, dtb3=_dtb3_for(market))
+        cp = pd.Series(1.5, index=pd.date_range("2019-01-01", "2022-12-01", freq="MS"))
+        m = r.risk_metrics(currency, r, dtb3=_dtb3_for(market), cp=cp)
         assert (m["alpha"], m["beta"], m["r2"], m["alpha_t"], m["sharpe_diff_z"]) == (
             pytest.approx(0, abs=1e-12), pytest.approx(1.0), pytest.approx(1.0), 0.0, 0.0)
-    assert r.risk_metrics("TWD", rf_twd=0.0)["rf_label"] == "0.00%"
+    assert r.risk_metrics("TWD", rf_twd=0.0)["rf_label"] == "固定 0.00%"
 
 
 def test_summary_report_helpers():
@@ -247,3 +248,71 @@ def test_complete_month_ends_last_day_rule():
     # 只到 3/27（下一個營業日 3/28 同月）→ 3 月不完整
     cal = pd.bdate_range("2024-01-15", "2024-03-27")
     assert complete_month_ends(cal).strftime("%m-%d").tolist() == ["01-31", "02-29"]
+
+
+# ---------- 新台幣無風險利率：商業本票 31～90 天（2-8） ----------
+
+def test_clean_cp_parses_roc_free_monthly_csv():
+    from src.data.rates import CP_COLUMN, clean_cp
+
+    raw = pd.DataFrame({"月": ["2026M09", "2026M10", "2026M08"], CP_COLUMN: ["1.84", "1.82", "-"], "其他": ["1", "2", "3"]})
+    cp = clean_cp(raw)
+    assert list(cp.index) == [pd.Timestamp("2026-09-01"), pd.Timestamp("2026-10-01")]  # "-" 丟掉、排序
+    assert cp.tolist() == [1.84, 1.82]
+    with pytest.raises(ValueError, match="必要欄位"):
+        clean_cp(raw.drop(columns=[CP_COLUMN]))
+    with pytest.raises(ValueError, match="月份格式"):
+        clean_cp(raw.assign(月=["2026-09", "2026M10", "2026M08"]))
+
+
+def test_simple_to_effective_hand():
+    from src.data.rates import simple_to_effective
+
+    # r = 1.82%：91 天報酬 = 0.0182 × 91/365 = 0.45375%；有效年利率 = 1.0045375^(365/91) − 1 = 1.83247%
+    assert 0.0182 * 91 / 365 == pytest.approx(0.0045375342)
+    assert simple_to_effective(1.82) == pytest.approx(0.0183247070, rel=1e-8)
+    assert simple_to_effective(0.0) == 0.0
+
+
+def test_twd_rate_uses_previous_month_average():
+    from src.data.rates import simple_to_effective, twd_rate_known_on, twd_rf
+
+    cp = pd.Series([1.0, 2.0, 3.0], index=pd.to_datetime(["2026-01-01", "2026-02-01", "2026-03-01"]))
+    dates = pd.to_datetime(["2026-02-27", "2026-03-02", "2026-03-31", "2026-04-01"])
+    known = twd_rate_known_on(dates, cp)
+    # 2 月用 1 月平均、3 月用 2 月平均、4 月用 3 月平均（不用當月，因為月底後才公布）
+    assert known.tolist() == [1.0, 2.0, 2.0, 3.0]
+    rf = twd_rf(dates, cp)
+    # 2/27 → 3/2：期間起點在 2 月 → 用 1 月的 1.0%，共 3 個日曆天
+    assert rf.iloc[1] == pytest.approx((1 + simple_to_effective(1.0)) ** (3 / 365) - 1)
+    # 3/31 → 4/1：起點在 3 月 → 用 2 月的 2.0%
+    assert rf.iloc[3] == pytest.approx((1 + simple_to_effective(2.0)) ** (1 / 365) - 1)
+
+
+def test_twd_rate_stale_limit():
+    from src.data.rates import twd_rate_known_on, twd_rf
+
+    cp = pd.Series([1.0], index=pd.to_datetime(["2026-01-01"]))
+    # 可用的是「當月之前 3 個月內」最新的月平均（M−1 ～ M−3）：只有 1 月的資料時
+    # 2～4 月可用（1 月 = M−1 ～ M−3），5 月不可（1 月已是 M−4）
+    known = twd_rate_known_on(pd.to_datetime(["2026-02-15", "2026-04-30", "2026-05-01"]), cp)
+    assert known.iloc[0] == 1.0 and known.iloc[1] == 1.0 and np.isnan(known.iloc[2])
+    with pytest.raises(ValueError, match="請先更新"):
+        twd_rf(pd.to_datetime(["2026-05-15", "2026-05-16"]), cp)
+    with pytest.raises(ValueError, match="請先更新"):  # 資料開始之前也不可用
+        twd_rf(pd.to_datetime(["2025-06-15", "2025-06-16"]), cp)
+
+
+def test_twd_label_and_default_uses_cp():
+    from src.backtest.config import BacktestConfig
+    from src.backtest.engine import run_backtest
+    from src.backtest.strategy import BuyAndHold
+    from tests.test_backtest_engine import random_market
+
+    market, _ = random_market(n=300)
+    r = run_backtest(BuyAndHold("AAA"), market, BacktestConfig())
+    cp = pd.Series(2.0, index=pd.date_range("2019-01-01", "2022-12-01", freq="MS"))
+    with_cp = r.risk_metrics("TWD", cp=cp)
+    zero = r.risk_metrics("TWD", rf_twd=0.0)
+    assert with_cp["rf_label"] == "商業本票 31～90 天"
+    assert with_cp["sharpe"] < zero["sharpe"]  # 扣掉正的無風險利率，Sharpe 變小

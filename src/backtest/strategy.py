@@ -161,7 +161,7 @@ class Rebalance:
     # ---------- 判斷 ----------
     def _values(self, view: MarketView, portfolio: Portfolio) -> dict[str, float]:
         """各檔持股市值（今天收盤，缺價用最近收盤），含目標以外的持股（目標權重 0）。"""
-        names = set(self.weights) | set(portfolio.held())
+        names = sorted(set(self.weights) | set(portfolio.held()))  # 排序：加總順序固定（集合順序隨程序而變）
         return {t: portfolio.shares.get(t, 0.0) * view.last_close(t) if portfolio.shares.get(t, 0.0) > 0 else 0.0
                 for t in names}
 

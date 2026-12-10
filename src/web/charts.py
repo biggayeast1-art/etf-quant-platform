@@ -1,0 +1,99 @@
+"""網站用的 Altair 圖表（回傳圖表物件，不直接畫；方便測試與重複使用）。
+
+Altair 是 Streamlit 的相依套件，不需要另外安裝；因為程式直接 import，版本固定在 requirements.txt。
+"""
+
+from __future__ import annotations
+
+import altair as alt
+import pandas as pd
+
+PERCENT = ".1%"
+
+
+def line_chart(wide: pd.DataFrame, title: str, y_title: str, log: bool = False, percent: bool = False) -> alt.Chart:
+    """寬表（索引 = 日期、欄 = 系列）→ 折線圖。"""
+    df = wide.copy()
+    df.index.name = "日期"
+    long = df.reset_index().melt("日期", var_name="系列", value_name="值").dropna()
+    scale = alt.Scale(type="log") if log else alt.Scale(zero=False)
+    axis = alt.Axis(format=PERCENT) if percent else alt.Axis()
+    return (
+        alt.Chart(long, title=title)
+        .mark_line()
+        .encode(
+            x=alt.X("日期:T", title=None),
+            y=alt.Y("值:Q", title=y_title, scale=scale, axis=axis),
+            color=alt.Color("系列:N", title=None, legend=alt.Legend(orient="bottom", columns=2, labelLimit=0)),
+            tooltip=[alt.Tooltip("日期:T"), "系列:N", alt.Tooltip("值:Q", format=PERCENT if percent else ".3f")],
+        )
+        .properties(height=360)
+    )
+
+
+def drawdown_series(values: pd.Series) -> pd.Series:
+    """單位淨值 → 每天距離前高的跌幅（0 ～ 負數）。"""
+    return values / values.cummax() - 1
+
+
+def histogram_with_marker(values: pd.Series, marker: float, title: str, x_title: str, marker_label: str) -> alt.LayerChart:
+    """分布直方圖，並用紅線標出某一組（例如事先固定參數、使用者選的參數）的位置。"""
+    df = pd.DataFrame({"值": values.to_numpy()})
+    bars = (
+        alt.Chart(df, title=title)
+        .mark_bar(opacity=0.7)
+        .encode(x=alt.X("值:Q", bin=alt.Bin(maxbins=20), title=x_title), y=alt.Y("count()", title="組數"))
+    )
+    rule = alt.Chart(pd.DataFrame({"值": [marker], "標記": [marker_label]})).mark_rule(color="red", size=2).encode(
+        x="值:Q", tooltip=["標記:N", alt.Tooltip("值:Q", format=".3f")]
+    )
+    return (bars + rule).properties(height=260)
+
+
+def scatter(df: pd.DataFrame, x: str, y: str, highlight: str, title: str) -> alt.Chart:
+    """散布圖（例如樣本內 vs 樣本外 Sharpe），highlight 欄為 True 的點標成紅色。"""
+    data = df.reset_index().rename(columns={"index": "組合"})
+    return (
+        alt.Chart(data, title=title)
+        .mark_circle(size=60)
+        .encode(
+            x=alt.X(f"{x}:Q", scale=alt.Scale(zero=False)),
+            y=alt.Y(f"{y}:Q", scale=alt.Scale(zero=False)),
+            color=alt.condition(alt.datum[highlight], alt.value("red"), alt.value("steelblue")),
+            tooltip=["組合:N", alt.Tooltip(f"{x}:Q", format=".2f"), alt.Tooltip(f"{y}:Q", format=".2f")],
+        )
+        .properties(height=320)
+    )
+
+
+def bar_chart(df: pd.DataFrame, x: str, y: str, color: str | None, title: str, percent: bool = False) -> alt.Chart:
+    enc = {
+        "x": alt.X(f"{x}:N", title=None, sort=None),
+        "y": alt.Y(f"{y}:Q", axis=alt.Axis(format=PERCENT) if percent else alt.Axis()),
+        "tooltip": [f"{x}:N", alt.Tooltip(f"{y}:Q", format=PERCENT if percent else ".3f")],
+    }
+    if color:
+        enc["color"] = alt.Color(f"{color}:N", title=None)
+        enc["xOffset"] = f"{color}:N"
+    return alt.Chart(df, title=title).mark_bar().encode(**enc).properties(height=300)
+
+
+def drawdown_chart(wide: pd.DataFrame, marks, title: str) -> alt.LayerChart:
+    """回撤折線＋兩個標記：淺灰底 = 最長回本期間（策略），紅色底 = 最大回撤的高點 → 最低點（策略）。
+
+    marks：src.web.backtest.DrawdownMarks（只標第一欄＝策略）。"""
+    base = line_chart(wide, title, "回撤", percent=True)
+    spans = []
+    if marks.recovery_start is not None:
+        label = f"最長回本 {marks.recovery_days} 天" + ("" if marks.recovered else "（期末仍未回本）")
+        spans.append({"起": marks.recovery_start, "迄": marks.recovery_end, "標記": label, "色": "lightgray"})
+    if marks.mdd_peak is not None:
+        spans.append({"起": marks.mdd_peak, "迄": marks.mdd_trough, "標記": f"最大回撤 {marks.mdd:.1%}", "色": "salmon"})
+    if not spans:
+        return alt.layer(base)
+    rects = (
+        alt.Chart(pd.DataFrame(spans))
+        .mark_rect(opacity=0.25)
+        .encode(x="起:T", x2="迄:T", color=alt.Color("色:N", scale=None), tooltip=["標記:N", "起:T", "迄:T"])
+    )
+    return alt.layer(rects, base)

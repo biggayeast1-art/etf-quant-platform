@@ -136,20 +136,24 @@ class BacktestResult:
         self,
         currency: str = "USD",
         benchmark: BacktestResult | None = None,
-        rf_twd: float = 0.0,
+        rf_twd: float | None = None,
         dtb3: pd.Series | None = None,
+        cp: pd.Series | None = None,
     ) -> dict:
         """Sharpe、Sortino、Calmar、最長回本、alpha／beta（相對 benchmark，同幣別），全部用單位淨值。
 
-        無風險利率：美元用 DTB3；新台幣用 rf_twd（年化有效利率，預設 0）。
+        無風險利率：美元用 DTB3；新台幣預設用商業本票 31～90 天（延後一個月，含少量信用風險，見 src/data/rates.py），
+        指定 rf_twd（年化有效利率，例如 0.0）時改用固定利率。dtb3／cp 可傳入已載入的資料（不傳就讀本地檔）。
         年化報酬沿用 metrics() 的 TWR 年化（從第一筆入金日起算），與其他報告一致。
         """
-        from src.data.rates import constant_rf, usd_rf
+        from src.data.rates import constant_rf, twd_rf, usd_rf
         from src.metrics.cashflow import _with_base
         from src.metrics.risk import calmar_ratio, risk_metrics
 
         def rf_for(index: pd.DatetimeIndex) -> pd.Series:
-            return usd_rf(index, dtb3) if currency == "USD" else constant_rf(index, rf_twd)
+            if currency == "USD":
+                return usd_rf(index, dtb3)
+            return twd_rf(index, cp) if rf_twd is None else constant_rf(index, rf_twd)
 
         units = _with_base(self.unit_values(currency))
         bench = _with_base(benchmark.unit_values(currency)) if benchmark is not None else None
@@ -158,5 +162,8 @@ class BacktestResult:
         )
         out["cagr"] = self.metrics(currency)["twr_annualized"]
         out["calmar"] = calmar_ratio(out["cagr"], out["max_drawdown"])
-        out["rf_label"] = "DTB3" if currency == "USD" else f"{rf_twd:.2%}"
+        if currency == "USD":
+            out["rf_label"] = "DTB3"
+        else:
+            out["rf_label"] = "商業本票 31～90 天" if rf_twd is None else f"固定 {rf_twd:.2%}"
         return out

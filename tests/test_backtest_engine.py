@@ -355,3 +355,34 @@ def test_stuck_order_does_not_block_reinvest():
     reinvest = r.trades[r.trades["reason"] == "reinvest"]
     assert reinvest["date"].tolist() == [DATES[4]]
     assert reinvest["value_usd"].iloc[0] == pytest.approx(900 * 0.5)  # 900 股 × 0.5
+
+
+def test_results_bit_identical_across_hash_seeds():
+    """Python 每個程序的字串雜湊不同，集合的走訪順序也不同；結果不可因此改變（平行計算要逐位元重現）。"""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    code = (
+        "from src.backtest.config import BacktestConfig\n"
+        "from src.backtest.engine import run_backtest\n"
+        "from src.backtest.momentum import MomentumRotation\n"
+        "from src.backtest.strategy import Rebalance\n"
+        "from tests.test_backtest_engine import random_market\n"
+        "m, _ = random_market(n=700, seed=4, tickers=('AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'SHY'))\n"
+        "out = []\n"
+        "for s, extra in [(MomentumRotation(['AAA', 'BBB', 'CCC', 'DDD', 'EEE'], top_n=3, lookback=6, safe='SHY', reset=False), {}),\n"
+        "                 (Rebalance({'AAA': 0.4, 'BBB': 0.3, 'CCC': 0.3}, band=0.03, cash_flow=True),\n"
+        "                  dict(initial_capital_twd=0.0, monthly_contribution_twd=30000.0))]:\n"
+        "    r = run_backtest(s, m, BacktestConfig(**extra))\n"
+        "    out.append(r.daily['nav_usd'].to_numpy().tobytes().hex())\n"
+        "print('|'.join(out))\n"
+    )
+    root = Path(__file__).resolve().parents[1]
+    results = set()
+    for seed in ("1", "2", "3"):
+        env = {**os.environ, "PYTHONHASHSEED": seed}
+        done = subprocess.run([sys.executable, "-c", code], cwd=root, env=env, capture_output=True, text=True, check=True)
+        results.add(done.stdout.strip())
+    assert len(results) == 1

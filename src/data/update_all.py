@@ -17,7 +17,7 @@ import sys
 import pandas as pd
 
 from src.data.fx import get_fx
-from src.data.rates import get_dtb3
+from src.data.rates import get_cp, get_dtb3
 from src.screener.universe import download_all
 
 
@@ -46,6 +46,13 @@ def update_all() -> list[str]:
         print(f"  DTB3 {len(rate)} 筆  資料到 {rate.index[-1]:%Y-%m-%d}")
     except Exception as exc:
         errors.append(f"DTB3：{exc}")
+
+    print("下載新台幣無風險利率（央行商業本票 31～90 天）…")
+    try:
+        cp = get_cp(refresh=True)
+        print(f"  商業本票 {len(cp)} 個月  資料到 {cp.index[-1]:%Y-%m}")
+    except Exception as exc:
+        errors.append(f"商業本票利率：{exc}")
 
     return errors
 

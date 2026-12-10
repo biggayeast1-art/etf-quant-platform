@@ -19,6 +19,7 @@ __pycache__/
 
 # 編輯器與系統檔
 .vscode/
+.claude/
 .idea/
 .DS_Store
 Thumbs.db

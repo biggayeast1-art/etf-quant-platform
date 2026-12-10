@@ -28,14 +28,19 @@ python -m venv .venv
 | 成本拆解：無成本 vs 主流／保守成本的新台幣報酬 | `.venv\Scripts\python -m src.backtest.cost_report SPY QQQ --years 10` |
 | 定期定額：TWR、XIRR（帳面／變現後）、買進次數、閒置現金 | `.venv\Scripts\python -m src.backtest.dca_report SPY QQQ --years 10` |
 | 動能輪動：9 檔標的池 12-1 動能前 3（含絕對動能版），近 10／20 年；逐月選股存到 data/reports/ | `.venv\Scripts\python -m src.backtest.momentum_report` |
-| 下載無風險利率 DTB3（`update_all` 也會一起更新） | `.venv\Scripts\python -m src.data.rates` |
+| 下載無風險利率：美元 DTB3＋新台幣商業本票 31～90 天（`update_all` 也會一起更新） | `.venv\Scripts\python -m src.data.rates` |
 | 穩健性檢查：動能參數網格、樣本內／外、滾動起始日、逐一移除標的、60/40 敏感度（約 1～2 分鐘） | `.venv\Scripts\python -m src.backtest.robustness_report`（單核心加 `--workers 1`） |
-| 總表：2-1～2-5 所有策略的 Sharpe、Sortino、Calmar、alpha／beta、顯著性（10／20 年、美元與新台幣） | `.venv\Scripts\python -m src.backtest.summary_report`（新台幣無風險利率加 `--rf-twd 0.01`） |
+| 總表：2-1～2-5 所有策略的 Sharpe、Sortino、Calmar、alpha／beta、顯著性（10／20 年、美元與新台幣） | `.venv\Scripts\python -m src.backtest.summary_report`（新台幣預設用商業本票利率；改固定利率加 `--rf-twd 0.01`） |
 | 再平衡：SPY 60%＋IEF 40%，近 10／20 年，換手率與成本、IEF 稅率對照 | `.venv\Scripts\python -m src.backtest.rebalance_report`（保守成本加 `--preset conservative`） |
-| 啟動篩選器網頁 | `.venv\Scripts\python -m streamlit run app/main.py`（瀏覽器開 http://localhost:8501，關閉按 Ctrl+C） |
+| 啟動網站（篩選器、回測工具、研究結論、穩健性檢查） | `.venv\Scripts\python -m streamlit run app/main.py`（瀏覽器開 http://localhost:8501，關閉按 Ctrl+C） |
+| 產生新的研究結果版本（重跑總表＋穩健性，約 2 分鐘；不可覆蓋舊版本） | `.venv\Scripts\python -m src.research.snapshot build v2` |
+| 檢查某版本的研究結論是否都還成立 | `.venv\Scripts\python -m src.research.claims v2`（不寫版本＝目前網頁用的版本） |
+| 網頁改用某版本（findings.md 不能是草稿、結論檢查要全部通過） | `.venv\Scripts\python -m src.research.snapshot use v2` |
 | 跑測試 | `.venv\Scripts\python -m pytest` |
 
 指令開頭的 `.venv\Scripts\python` 代表「用專案虛擬環境裡的 Python」，不需要先啟動虛擬環境。
+
+研究結果版本放在 `results/`（進 Git）。資料更新後網頁上的研究結論不會自動改變：build 新版本 → 改寫 `results/v2/findings.md`（刪掉第一行的草稿標記）→ use。
 
 想增減 ETF：直接編輯 `src/screener/etf_list.csv`。用 Excel 編輯時，存檔類型要選「CSV UTF-8」。
 

@@ -21,7 +21,7 @@ from src.backtest.market import MarketData, load_market
 from src.backtest.momentum import MomentumRotation
 from src.backtest.momentum_report import POOL, SAFE, TOP_N, warmup_end
 from src.backtest.strategy import BuyAndHold, DollarCostAveraging, Rebalance
-from src.data.rates import get_dtb3
+from src.data.rates import get_cp, get_dtb3
 
 MIX = {"SPY": 0.6, "IEF": 0.4}
 EQUAL = {t: 1 / len(POOL) for t in POOL}
@@ -29,15 +29,15 @@ REPORT_DIR = Path("data/reports")
 
 NOTES = """說明與解讀規則：
   - 所有指標都用單位淨值（TWR）計算；年化報酬為幾何平均（CAGR），Sharpe／Sortino 用日超額報酬的算術平均。
-  - 美元無風險利率 = DTB3（3 個月國庫券，依日曆天累計）；新台幣無風險利率 = {rf_twd}（參數）。兩種 Sharpe 不可直接比較。
+  - 美元無風險利率 = DTB3（3 個月國庫券，依日曆天累計）；新台幣無風險利率 = {rf_twd}。兩種 Sharpe 不可直接比較。
+    商業本票含少量信用風險、利率略高於真正的無風險利率，新台幣 Sharpe／alpha 略為保守；月平均延後一個月使用。
   - Sharpe 95% 區間用 Lo (2002) 標準誤（假設報酬獨立同分配，日報酬估計）。
   - 「Sharpe 差 z」：與基準 Sharpe 的差異檢定（Jobson-Korkie／Memmel，月超額報酬）。
   - alpha／beta：月超額報酬對基準回歸，「相對 SPY 的單因子 alpha」，年化 = 月 × 12，t 值用傳統 OLS 標準誤。
     多資產策略（60/40、等權重、動能）的 alpha 包含債券、黃金等資產本身的報酬，不等於選股能力。
   - 單筆投入的基準是 SPY 買進持有；定期定額的基準是 SPY 定期定額（相同現金流）。
-  - 新台幣無風險利率設 0 時，beta < 1 的策略 alpha 會被高估約 (1 − beta) × 實際利率
-    （回歸式 r − rf = α + β(r_SPY − rf)：真正的 α = 表上 α − (1 − β) × rf）。60/40 的 beta 約 0.6，
-    所以新台幣表上 60/40 的 alpha 偏高；判斷 alpha 請以美元表（DTB3）為準。
+  - 若用 --rf-twd 0：beta < 1 的策略 alpha 會被高估約 (1 − beta) × 實際利率
+    （回歸式 r − rf = α + β(r_SPY − rf)：真正的 α = 表上 α − (1 − β) × rf）。預設使用商業本票利率，沒有這個偏誤。
   - 解讀：|t| 或 |z| < 2 視為統計上無法區分。同時比較 14 個策略，即使沒有任何真實差異，也大約會有一個碰巧顯著，要更保守。
   - 最長回本：日曆天；* = 期末仍未回到高點（算到期末）。閒置現金不計利息（持有現金多的策略 Sharpe 略被低估）。
   - Calmar 用全期間（傳統定義是最近 36 個月）。不計資本利得稅；預扣稅全部 30%。"""
@@ -85,7 +85,7 @@ def run_all(market: MarketData, years: int, preset: str) -> dict:
     return {"start": start, "lump": lump, "dca": dca}
 
 
-def summary_rows(runs: dict, currency: str, rf_twd: float, dtb3: pd.Series) -> pd.DataFrame:
+def summary_rows(runs: dict, currency: str, rf_twd: float | None, dtb3: pd.Series, cp: pd.Series | None = None) -> pd.DataFrame:
     rows = {}
     groups = [
         (False, runs["lump"], runs["lump"][BuyAndHold("SPY").name]),
@@ -93,7 +93,7 @@ def summary_rows(runs: dict, currency: str, rf_twd: float, dtb3: pd.Series) -> p
     ]
     for dca, results, bench in groups:
         for name, r in results.items():
-            m = r.risk_metrics(currency, bench, rf_twd=rf_twd, dtb3=dtb3)
+            m = r.risk_metrics(currency, bench, rf_twd=rf_twd, dtb3=dtb3, cp=cp)
             lo, hi = m["sharpe_ci"]
             rows[label(name, dca)] = {
                 "年化報酬": m["cagr"],
@@ -114,13 +114,13 @@ def summary_rows(runs: dict, currency: str, rf_twd: float, dtb3: pd.Series) -> p
     return pd.DataFrame(rows).T
 
 
-def momentum_vs_equal(runs: dict, currency: str, rf_twd: float, dtb3: pd.Series) -> pd.DataFrame:
+def momentum_vs_equal(runs: dict, currency: str, rf_twd: float | None, dtb3: pd.Series, cp: pd.Series | None = None) -> pd.DataFrame:
     lump = runs["lump"]
     equal = lump[EQUAL_NAME]
     rows = {}
     for s in lump_strategies():
         if isinstance(s, MomentumRotation):
-            m = lump[s.name].risk_metrics(currency, equal, rf_twd=rf_twd, dtb3=dtb3)
+            m = lump[s.name].risk_metrics(currency, equal, rf_twd=rf_twd, dtb3=dtb3, cp=cp)
             rows[s.name] = {"alpha": m["alpha"], "alpha 標準誤": m["alpha_se"], "alpha t": m["alpha_t"],
                             "beta": m["beta"], "R²": m["r2"], "Sharpe 差 z": m["sharpe_diff_z"], "月數": m["months"]}
     return pd.DataFrame(rows).T
@@ -147,31 +147,46 @@ def significant(df: pd.DataFrame) -> list[str]:
     return out
 
 
-def main() -> None:
+def monthly_curves(runs: dict, currency: str) -> pd.DataFrame:
+    """單筆投入各策略的單位淨值，取每月最後一個交易日（研究頁畫圖用，檔案小）。"""
+    from src.metrics.cashflow import _with_base
+
+    cols = {label(name, False): _with_base(r.unit_values(currency)) for name, r in runs["lump"].items()}
+    df = pd.DataFrame(cols)
+    return df.groupby(df.index.to_period("M")).tail(1)
+
+
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="2-1～2-5 所有策略的風險調整總表")
     parser.add_argument("--years", type=int, nargs="+", default=[10, 20])
     parser.add_argument("--preset", choices=sorted(COST_PRESETS), default="mainstream")
-    parser.add_argument("--rf-twd", type=float, default=0.0, help="新台幣無風險利率（年化，小數），預設 0")
-    args = parser.parse_args()
+    parser.add_argument("--rf-twd", type=float, default=None,
+                        help="改用固定的新台幣無風險利率（年化，小數，例如 0）；預設用央行商業本票 31～90 天")
+    args = parser.parse_args(argv)
 
     market = load_market(POOL + [SAFE])
     dtb3 = get_dtb3()
     print(f"成本情境：{args.preset}；單筆 NT$1,000,000、定期定額每月 NT$10,000\n")
-    print(NOTES.format(rf_twd=f"{args.rf_twd:.2%}"), "\n")
+    cp = get_cp()
+    twd_text = "商業本票 31～90 天（央行）" if args.rf_twd is None else f"固定 {args.rf_twd:.2%}"
+    print(NOTES.format(rf_twd=twd_text), "\n")
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     for years in args.years:
         runs = run_all(market, years, args.preset)
         end = runs["lump"][BuyAndHold("SPY").name].daily.index[-1].date()
         for currency in ("USD", "TWD"):
-            rf_text = "DTB3" if currency == "USD" else f"{args.rf_twd:.2%}"
-            table = summary_rows(runs, currency, args.rf_twd, dtb3)
+            rf_text = "DTB3" if currency == "USD" else twd_text
+            table = summary_rows(runs, currency, args.rf_twd, dtb3, cp)
             print(f"=== 近 {years} 年 {runs['start'].date()} ~ {end}｜{'美元' if currency == 'USD' else '新台幣'}（無風險利率 {rf_text}）===")
             print(fmt(table))
             table.to_csv(REPORT_DIR / f"summary_{years}y_{currency}.csv", encoding="utf-8-sig")
             spy = table.loc["買進持有 SPY 100%"]
             print(f"\n  檢查：SPY 買進持有對自己回歸 alpha = {spy['alpha']:.2e}、beta = {spy['beta']:.6f}、R² = {spy['R²']:.6f}")
             print("\n  動能 vs 9 檔等權重每月再平衡（判斷動能本身的貢獻）：")
-            print(fmt(momentum_vs_equal(runs, currency, args.rf_twd, dtb3)))
+            mve = momentum_vs_equal(runs, currency, args.rf_twd, dtb3, cp)
+            print(fmt(mve))
+            mve.to_csv(REPORT_DIR / f"summary_momentum_vs_equal_{years}y_{currency}.csv", encoding="utf-8-sig")
+            monthly_curves(runs, currency).to_csv(REPORT_DIR / f"summary_curves_{years}y_{currency}.csv", encoding="utf-8-sig")
             sig = significant(table)
             print("\n  統計上顯著（|t| 或 |z| >= 2）：" + ("；".join(sig) if sig else "沒有任何一項"), "\n")
 

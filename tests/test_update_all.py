@@ -28,10 +28,15 @@ def fake_dtb3():
     return pd.Series([5.0], index=[pd.Timestamp("2024-06-28")], name="dtb3")
 
 
+def fake_cp():
+    return pd.Series([1.8], index=[pd.Timestamp("2024-06-01")], name="cp_31_90")
+
+
 def test_all_success_returns_no_errors(monkeypatch):
     monkeypatch.setattr(mod, "download_all", lambda: fake_summary({"SPY": None, "QQQ": None}))
     monkeypatch.setattr(mod, "get_fx", lambda refresh: fake_fx())
     monkeypatch.setattr(mod, "get_dtb3", lambda refresh: fake_dtb3())
+    monkeypatch.setattr(mod, "get_cp", lambda refresh: fake_cp())
     assert mod.update_all() == []
 
 
@@ -46,6 +51,7 @@ def test_price_and_fx_failures_are_all_reported(monkeypatch):
     monkeypatch.setattr(mod, "download_all", lambda: fake_summary({"SPY": None, "BAD": "查無代號"}))
     monkeypatch.setattr(mod, "get_fx", failing_fx)
     monkeypatch.setattr(mod, "get_dtb3", lambda refresh: fake_dtb3())
+    monkeypatch.setattr(mod, "get_cp", lambda refresh: fake_cp())
 
     errors = mod.update_all()
 
@@ -62,5 +68,18 @@ def test_dtb3_failure_is_reported(monkeypatch):
     monkeypatch.setattr(mod, "download_all", lambda: fake_summary({"SPY": None}))
     monkeypatch.setattr(mod, "get_fx", lambda refresh: fake_fx())
     monkeypatch.setattr(mod, "get_dtb3", failing)
+    monkeypatch.setattr(mod, "get_cp", lambda refresh: fake_cp())
     errors = mod.update_all()
     assert len(errors) == 1 and "DTB3" in errors[0]
+
+
+def test_cp_failure_is_reported(monkeypatch):
+    def failing(refresh):
+        raise ConnectionError("央行網站連不上")
+
+    monkeypatch.setattr(mod, "download_all", lambda: fake_summary({"SPY": None}))
+    monkeypatch.setattr(mod, "get_fx", lambda refresh: fake_fx())
+    monkeypatch.setattr(mod, "get_dtb3", lambda refresh: fake_dtb3())
+    monkeypatch.setattr(mod, "get_cp", failing)
+    errors = mod.update_all()
+    assert len(errors) == 1 and "商業本票" in errors[0]
