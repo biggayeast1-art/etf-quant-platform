@@ -102,7 +102,9 @@ def test_planning_page_renders_with_required_notes():
         assert note in warning
     captions = " ".join(c.value for c in at.caption)
     assert "不是精確門檻" in captions  # 損益兩平點以範圍呈現
-    assert any("遺產稅" in m.value and "6 萬美元" in m.value for m in at.markdown)
+    from src.web.planning import ESTATE_TAX_NOTE
+    assert any(ESTATE_TAX_NOTE in m.value for m in at.markdown)
+    assert all("稅率 18%～40%）" not in m.value for m in at.markdown)  # 舊寫法（把 6 萬美元當成整體稅率門檻）已移除
     estate = [w.value for w in at.warning if "美國遺產稅提醒" in w.value]
     markdown = " ".join(m.value for m in at.markdown)
     assert "大約每月數萬元以上，途徑 3 才有優勢" in markdown and "不是一般適用的門檻" in markdown

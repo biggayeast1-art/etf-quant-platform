@@ -9,7 +9,7 @@ import streamlit as st
 from src.web.charts import bar_chart
 from src.web.planning import (
     BREAKEVEN_NOTE, FLAT_CURVE_NOTE, MODE_LABELS, ONE_YEAR_ROUTE_NOTE, REQUIRED_NOTES, ROUTE_LABELS, SHORT_XIRR_NOTE,
-    TIE_PP, amount_table, breakeven_conclusion, breakeven_table, data_note, estate_warning_text, horizon_table,
+    ESTATE_TAX_NOTE, TIE_PP, amount_table, breakeven_conclusion, breakeven_table, data_note, estate_warning_text, horizon_table,
     load_planning, long_range_note,
     long_range_table, period_label, tie_note,
     proxy_tables, ratio_data, ratio_message, ratio_table, short_range_table, short_range_xirr, yield_table,
@@ -58,10 +58,10 @@ with tab_ratio:
     st.dataframe(ratio_table(p.gaps, mode_r), hide_index=True, width="stretch")
     st.caption("途徑差距：同一個起點，途徑 2、3 減途徑 1 的年化報酬，取所有起點的中位數（括號為最小～最大）。"
                "1 年期不列入（匯率時點的雜訊）。3、5 年的定期定額，途徑 3 每季匯款 NT$800 占每月 1 萬的比例很高，差距較大。")
-    st.markdown("**累積金額超過 6 萬美元之後**：途徑 1（直接持有美國註冊的 ETF）有美國遺產稅的風險"
-                "（非美國居民的美國資產超過 6 萬美元須申報，稅率 18%～40%）。這不是每年的報酬差距，"
-                "但一旦發生，金額可能遠大於途徑之間每年零點幾個百分點的差距，值得優先考慮。"
-                "（來源與說明：docs/ROUTES_VERIFICATION.md 第 3 節；本專案不把遺產稅放進報酬計算。）")
+    st.markdown("**累積金額超過 6 萬美元之後**：途徑 1（直接持有美國註冊的 ETF）有美國遺產稅的風險；"
+                "途徑 2（台灣基金）、途徑 3（愛爾蘭基金）一般不屬美國資產。" + ESTATE_TAX_NOTE +
+                "這不是每年的報酬差距，但一旦發生，金額可能遠大於途徑之間每年零點幾個百分點的差距，值得優先考慮。"
+                "（法條與來源：docs/ROUTES_VERIFICATION.md 第 3 節；本專案不把遺產稅放進報酬計算。）")
 
 with tab_amount:
     st.subheader("投入金額不同，該選哪一條途徑？")

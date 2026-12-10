@@ -116,6 +116,7 @@ def test_amount_table_and_estate_warnings():
     assert estate_warnings(amounts_rows()) == ["每月 NT$1 萬：2024-05-15 起持有超過 6 萬美元"]
     text = estate_warning_text(amounts_rows())
     assert text.count("\n- ") == 1 and "遺產稅" in text
+    assert "身故" in text and "26%～40%" in text and "18%" not in text  # 申報門檻不是免稅額；超過部分的邊際稅率
     assert estate_warning_text(amounts_rows()[amounts_rows()["mode"] == "lump"]) == ""
 
 

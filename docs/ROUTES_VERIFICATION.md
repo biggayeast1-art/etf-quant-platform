@@ -1,8 +1,17 @@
 # 3-1 查證：台灣投資人投資美股的三種途徑
 
-查證日期：2026-12-10（由 Claude 在對話中以網路搜尋查證；同日第二、三輪補上一手來源）
+查證日期：2026-12-10（由 Claude 在對話中以網路搜尋查證；同日第二、三輪補上一手來源）；2026-12-11 補一手來源（3-4 前）
 
-**3-4 之前要補一手來源的項目（只影響頁面說明，不影響回測數字）**：00646 基金層級扣 30%（公開說明書）、遺產稅的資產所在地判斷（IRC §2104、§2105）、二代健保（健保署）、台灣 ETF 價差免稅（所得稅法第 4 條之 1）、VOO／SPY 費用率（發行商官網）、愛爾蘭端對非居民不扣稅（Revenue）。
+**3-4 之前要補一手來源的項目（只影響頁面說明，不影響回測數字）**——2026-12-11 查證結果：
+
+| 項目 | 結果 | 一手來源 |
+|---|---|---|
+| 遺產稅：課稅時點、6 萬美元的性質、資產所在地 | 已確認，**修正原本寫法**（見第 3 節） | 美國法典 26 U.S.C. §2001(c)、§2101～§2105、§6018；IRS Form 706-NA 說明 |
+| 台灣 ETF 價差免稅 | 已確認 | 所得稅法第 4 條之 1 |
+| 二代健保 | 已確認門檻與股利所得範圍；費率 2.11% 未能從一手來源確認（健保署網站拒絕自動讀取） | 全民健康保險法第 31、33 條；全民健康保險扣取及繳納補充保險費辦法第 4 條 |
+| VOO／SPY 費用率 | 已確認：VOO 0.03%、SPY 0.0945% | Vanguard、State Street 官網 |
+| 愛爾蘭端對非居民不扣稅 | 已確認 | 愛爾蘭稅務局 Revenue Tax and Duty Manual Part 27-01A-02 |
+| 00646 基金層級扣 30% | **仍待確認**：公開說明書 PDF 已找到，但文字無法自動擷取（中文字型編碼），需人工翻閱 | 元大投信公開說明書（網址見 1-3） |
 
 來源等級：**[一手]** = 政府機關、法規、基金發行商官網；**[二手]** = 新聞、財經媒體、券商行銷文；**[論壇]** = 網友討論。結論性的數字以一手來源為準，只有二手來源的標「待確認」。
 用途：3-2 擴充引擎與回測的依據。實作時以本文件為準；標示「待確認」的項目，實作前要再確認或做成參數。
@@ -21,7 +30,7 @@
 | 美國股息預扣稅 | 30%（投資人層級） | 30%（基金層級） | 15%（基金層級） |
 | 內扣費用 | 約 0.03%～0.09% | 0.36%（經理費 0.30% + 保管費 0.06%，依規模級距） | 0.07% |
 | 配息 | 季配 | 00646 至今未配息 | CSPX 累積型不配息；VUSD 季配 |
-| 美國遺產稅（非居民） | 有風險（屬美國資產） | 無（台灣基金） | 無（愛爾蘭基金，一般不屬美國資產） |
+| 美國遺產稅（非居民） | 有風險（屬美國資產；身故時美國資產超過 6 萬美元須申報） | 無（台灣基金） | 無（愛爾蘭基金，一般不屬美國資產） |
 | 二代健保補充保費 | 不適用 | 有配息且屬國內股利時才可能適用；00646 不配息 | 不適用 |
 | 台灣所得稅 | 海外所得（最低稅負制） | 價差免稅；賣出課證交稅 | 海外所得（最低稅負制） |
 
@@ -49,6 +58,10 @@
 ### 1-3 台灣掛牌 ETF（00646）
 - 美國公司配息給台灣投信時，同樣在源頭扣 30%；不論 ETF 是否對投資人配息，都會反映在淨值。
   - 來源：https://uptogo.com.tw/?p=1776047 （次要來源；原理與 1-1 一致）
+- 一手來源（2026-12-11）：元大投信 00646「檔案下載」頁的公開說明書 https://www.yuantafunds.com/fund/download/1129標普500傘型-公開說明書.pdf
+  （連結取自 https://www.yuantaetfs.com/product/detail/00646/download ）。PDF 使用的中文字型無法用程式擷取文字，
+  **尚未讀到扣繳的條文，仍待確認**：請人工搜尋「扣繳」「預扣」「稅負」。原理與 1-1 相同（美國對外國人的股利扣 30%，
+  台灣投信不是租稅協定國的居民）。
 - 實作含意：00646 的價格資料已反映這筆稅與內扣費用，回測不需另外扣（避免重複計算）。
 
 ### 1-4 愛爾蘭註冊 ETF
@@ -56,7 +69,14 @@
   - [一手] IRS 租稅協定表 Table 1：https://www.irs.gov/pub/irs-lbi/tax-treaty-table-1.pdf （索引頁 https://www.irs.gov/individuals/international-taxpayers/tax-treaty-tables）
   - [二手，整理自 IRS Table 1] PwC Worldwide Tax Summaries：Ireland 一般股利 15%。https://taxsummaries.pwc.com/united-states/corporate/withholding-taxes
 - 適用條件：基金本身須符合協定的居民資格與利益限制條款（LOB）。愛爾蘭 UCITS 基金實務上普遍適用 15%，但這是基金層級的條件，投資人無法自行確認；以基金年報揭露的實際扣繳為準（**待確認**：之後可查 iShares 年報）。
-- 愛爾蘭對非愛爾蘭居民投資人的配息不再扣稅：[二手] CMoney https://www.cmoney.tw/notes/note-detail.aspx?nid=361978 （**待確認**：一手來源為愛爾蘭稅務局 Revenue 對投資基金的規定）。
+- 愛爾蘭對非愛爾蘭居民投資人的配息不再扣稅：已用一手來源確認（2026-12-11）。
+  - [一手] Revenue Tax and Duty Manual Part 27-01A-02「Investment Undertakings」（2026-01 更新）
+    https://www.revenue.ie/en/tax-professionals/tdm/income-tax-capital-gains-tax-corporation-tax/part-27/27-01a-02.pdf
+    - 4.2.3：單位存放在「認可結算系統」（recognised clearing system，文中舉例 ETF）時，任何交易都不需扣愛爾蘭的
+      exit tax（依 TCA 1997 第 739B(1) 條 chargeable event 定義第 (III) 款）。在交易所買賣的 ETF 屬於這種情況。
+    - 4.2.8：非居民投資人，只要基金在應稅事件前持有適當的「非居民聲明」，也不需扣稅。
+  - [一手] ETF 的總覽 TDM Part 27-01A-03 https://www.revenue.ie/en/tax-professionals/tdm/income-tax-capital-gains-tax-corporation-tax/part-27/27-01a-03.pdf （2025-05 檢視）
+  - [二手] CMoney https://www.cmoney.tw/notes/note-detail.aspx?nid=361978
 - 實作含意：CSPX 價格已反映 15% 稅與內扣費用，回測不需另外扣；VUSD（配息型）投資人層級不再扣稅。
 
 ---
@@ -65,8 +85,8 @@
 
 | 標的 | 費用率 | 來源 | 狀態 |
 |---|---|---|---|
-| VOO／IVV | 0.03% | [二手] https://moneymate.space/uk-etf/ | 二手（不進計算，已在價格中；放上網站前改查發行商官網） |
-| SPY | 約 0.09% | [二手] https://uptogo.com.tw/財經/cspx一股多少？/ | 二手（同上） |
+| VOO | 0.03%（Vanguard 標示資料日 2026-04-28） | [一手] Vanguard https://investor.vanguard.com/investment-products/etfs/profile/voo | 已確認（2026-12-11；IVV 未查，本專案不用） |
+| SPY | 0.0945%（gross；Fund Information 資料日 2026-12-10）；法律形式為單位投資信託（unit investment trust） | [一手] State Street https://www.ssga.com/us/en/individual/etfs/spdr-sp-500-etf-trust-spy | 已確認（2026-12-11） |
 | CSPX | 0.07%；愛爾蘭註冊；累積型；基準貨幣美元；2010-05 成立 | [一手] iShares 官網 https://www.ishares.com/uk/individual/en/products/253743/ishares-sp-500-b-ucits-etf-acc-fund | 已確認 |
 | 00646 | 經理費依規模級距：逾 50 億 0.30%；保管費：逾 200 億 0.06% → 目前規模約 430 億元，合計 0.36% | [一手] 元大投信 https://www.yuantaetfs.com/product/detail/00646/Basic_information ；規模：[一手] 證交所 https://www.twse.com.tw/zh/ETFortune/etfInfo/00646 | 已確認（先前二手來源的 0.21% 有誤） |
 
@@ -76,11 +96,42 @@
 
 ## 3. 美國遺產稅（非美國居民）
 
-- 非美國居民持有的美國資產（含美國註冊 ETF）超過 6 萬美元，須申報遺產稅（Form 706-NA），稅率 18%～40%。
-  - 來源：IRS https://www.irs.gov/individuals/international-taxpayers/some-nonresidents-with-u-s-assets-must-file-estate-tax-returns ；Bloomberg Tax https://news.bloombergtax.com/daily-tax-report-international/foreign-residents-must-consider-us-estate-tax-when-they-invest
-- 美國註冊 ETF 一般視為美國資產；判斷依據是基金的註冊地，不是掛牌交易所。愛爾蘭註冊 ETF 一般不屬美國資產。
-  - 來源：https://www.taxesforexpats.com/articles/non-us-citizens/nonresident-alien-estate-tax-exemption-us-situs-assets.html ；https://www.indmoney.com/learn/ucits/us-estate-tax-on-etfs-for-indian-investors
+2026-12-11 依法條原文查證，**修正原本的寫法**。原本寫「美國資產超過 6 萬美元須申報，稅率 18%～40%」，容易被讀成
+「持有超過 6 萬美元就要繳稅」或「全部金額按 18% 起跳」。實際規定如下：
+
+- **課稅時點是身故時**：稅是對「遺產的移轉」課的，對象是身故的非美國公民、非美國居民。持有期間不課稅。
+  - [一手] 26 U.S.C. §2101(a)：tax is imposed "on the transfer of the taxable estate" of every decedent nonresident not a citizen
+    https://www.law.cornell.edu/uscode/text/26/2101
+  - [一手] §2103：遺產毛額是身故時（"at the time of his death"）位於美國的部分 https://www.law.cornell.edu/uscode/text/26/2103
+- **6 萬美元是申報門檻，不是免稅額**：身故時位於美國的遺產毛額超過 6 萬美元，遺產執行人須申報 Form 706-NA，
+  期限是身故後 9 個月（可申請延長 6 個月）。門檻要加上生前的應稅贈與。
+  - [一手] §6018(a)(2) "exceeds $60,000, the executor shall make a return" https://www.law.cornell.edu/uscode/text/26/6018
+  - [一手] IRS Form 706-NA 說明（Who Must File、When To File）https://www.irs.gov/instructions/i706na ；
+    IRS https://www.irs.gov/individuals/international-taxpayers/some-nonresidents-with-u-s-assets-must-file-estate-tax-returns
+    （"if the fair market value at death of the decedent's U.S.-situated assets exceeds $60,000"）
+- **稅額的算法**：用一般遺產稅的累進稅率表（18%～40%）算出稅額，再扣 13,000 美元的抵免額。
+  - [一手] §2101(b)：稅率表引用 §2001(c)；§2102(b)(1)："A credit of $13,000 shall be allowed" https://www.law.cornell.edu/uscode/text/26/2102
+  - [一手] §2001(c) 稅率表：4 萬～6 萬美元為 8,200 加超過部分的 24% → 6 萬美元的稅剛好 13,000；
+    6 萬～8 萬美元為 13,000 加 26%；超過 100 萬美元為 345,800 加 40%。https://www.law.cornell.edu/uscode/text/26/2001
+  - 結論（由上面兩條推得）：抵免額剛好抵掉前 6 萬美元的稅，**效果相當於前 6 萬美元不課稅、超過的部分邊際稅率 26%～40%**。
+    例：美國遺產 10 萬美元，稅 = 23,800 − 13,000 = 10,800 美元（超過 6 萬的 4 萬美元的 27%）。
+    IRS 說明沒有直接寫「抵免額相當於 6 萬美元免稅」，這是用稅率表算出來的。
+- **資產所在地**：非美國居民持有的股票，**只有美國公司發行的才算美國資產**。
+  - [一手] §2104(a)："deemed property within the United States only if issued by a domestic corporation" https://www.law.cornell.edu/uscode/text/26/2104
+  - [一手] IRS 列為美國資產："Stock of corporations organized in or under U.S. law"（即使股票放在國外或以名義人持有）。
+  - [一手] §2105(d) 對共同基金（受規範投資公司，RIC）的穿透規定，只適用到 2011-12-31 以前身故者，
+    已失效 https://www.law.cornell.edu/uscode/text/26/2105 → 美國註冊的 ETF 現在不能依基金持有的資產主張部分不算美國資產。
+  - 美國註冊 ETF（途徑 1 的 VOO）視為美國資產、愛爾蘭註冊 ETF（途徑 3 的 CSPX，屬外國公司）不算美國資產：
+    這是把上面的條文套用到 ETF 的推論。IRS 的頁面沒有直接寫出「ETF」，
+    以下二手來源也採相同結論：https://www.taxesforexpats.com/articles/non-us-citizens/nonresident-alien-estate-tax-exemption-us-situs-assets.html ；
+    https://www.indmoney.com/learn/ucits/us-estate-tax-on-etfs-for-indian-investors 。
+    （SPY 的法律形式是單位投資信託，認定方式可能不同；本專案的途徑 1 用 VOO。）
+- **租稅協定**：IRS Form 706-NA 說明列出的遺產稅協定國家沒有台灣（澳洲、奧地利、加拿大、丹麥、芬蘭、法國、德國、
+  希臘、愛爾蘭、義大利、日本、荷蘭、南非、瑞士、英國），所以台灣居民適用上面的一般規定。
+- 網站文字（2026-12-11 修正，src/web/planning.py 的 ESTATE_TAX_NOTE）：身故時才課、6 萬美元是申報門檻、
+  超過部分邊際稅率 26%～40%、台美沒有遺產稅協定。
 - 實作含意：遺產稅不是報酬的一部分（只在身故時發生），**不放進回測報酬**；在比較頁用文字與「超過 6 萬美元的持有金額」提示說明。
+  「持有市值超過 6 萬美元」的日期只代表「若在這之後身故就須申報」，不是開始課稅的日期。
 
 ---
 
@@ -94,6 +145,13 @@
 ### 4-2 二代健保補充保費
 - 複委託取得的美股股利不屬補充保費範圍；台股 ETF 的國內股利配息單筆達 2 萬元課 2.11%。
   - 來源：時報資訊／華南永昌證券 https://wantrich.chinatimes.com/news/20260519900223-420501
+  - [一手]（2026-12-11）全民健康保險法第 31 條：股利所得屬補充保險費的所得類別；單次給付逾 1,000 萬元的部分與
+    「未達一定金額者」免扣，金額由主管機關訂定 https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=L0060001&flno=31
+  - [一手] 全民健康保險扣取及繳納補充保險費辦法（113-03-20 修正）第 4 條：單次給付金額「達新臺幣二萬元者」扣取；
+    股利所得指所得稅法第 14 條第一類「公司股東所獲分配之股利」 https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060027
+  - [一手] 全民健康保險法第 33 條：費率第一年 2%，之後依一般保險費率的成長率調整、由主管機關逐年公告
+    https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=L0060001&flno=33 。**目前費率 2.11% 未能用一手來源確認**
+    （健保署網站拒絕自動讀取），維持二手來源；本專案不計入，不影響數字。
 - 修法動向：衛福部規劃改為「年度累計超過 2 萬元」即課徵，最快 2027 年上路（**待確認**，尚未定案）。
   - 來源：今周刊 https://www.businesstoday.com.tw/article/category/183013/post/202511060026/
 - 實作含意：00646 不配息，不受影響；途徑比較預設不計。
@@ -101,6 +159,11 @@
 ### 4-3 台灣掛牌 ETF（途徑 2）
 - 賣出價差不課所得稅，但賣出時課證券交易稅（債券 ETF 除外）。配息依來源分類：海外來源適用最低稅負制門檻。
   - 來源：鉅亨網 https://news.cnyes.com/news/id/6456154
+  - [一手]（2026-12-11）所得稅法第 4 條之 1：「自中華民國七十九年一月一日起，證券交易所得停止課徵所得稅，
+    證券交易損失亦不得自所得額中減除。」https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=G0340003&flno=4-1
+  - [一手] 所得基本稅額條例第 12 條：海外所得一申報戶全年未達 100 萬元免計入；第 13 條：扣除額條文為 600 萬元、
+    依物價指數調整（現行金額由財政部公告，4-1 節的 750 萬元未查到財政部公告，維持二手來源）
+    https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340115
 - 證券交易稅：股票型 ETF（受益憑證）賣出課 0.1%。
   - [一手] 證券交易稅條例 https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340078 （第 2 條：公司股票 3‰、其他有價證券 1‰）；[二手] 時報資訊 https://wantrich.chinatimes.com/news/20251209900388-420101
   - 只有債券 ETF 停徵（行政院 2026-10-01 通過延長至 2036 年的草案，尚待立法院通過），與 S&P 500 ETF 無關。[一手] 行政院 https://www.ey.gov.tw/Page/9277F759E41CCD91//4d7b8a90-f834-4035-ab54-7728b91f243b
