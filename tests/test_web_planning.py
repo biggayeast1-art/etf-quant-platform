@@ -7,9 +7,9 @@ import pandas as pd
 import pytest
 
 from src.web.planning import (
-    amount_table, amount_text, breakeven_table, estate_warning_text, estate_warnings, horizon_table, load_planning, long_range_note, long_range_table, pct,
+    TIE_PP, amount_table, amount_text, breakeven_conclusion, breakeven_table, estate_warning_text, estate_warnings, horizon_table, load_planning, long_range_note, long_range_table, pct,
     pp, proxy_tables, range_text, ratio_data, ratio_message, ratio_table, short_range_table, short_range_xirr, wan,
-    yield_table,
+    period_label, tie_note, winner, yield_table,
 )
 
 
@@ -111,11 +111,54 @@ def test_amount_table_and_estate_warnings():
     t = amount_table(amounts_rows(), "dca")
     assert t.loc[0, "金額"] == "NT$1 萬" and t.loc[0, "途徑 3 匯款間隔"] == "每 6 個月"
     assert t.loc[0, "途徑 3 − 途徑 1（pp）"] == "-0.53"
+    assert t.loc[0, "勝出"] == "途徑 1"  # 15.14% vs 14.63%：相差 0.51，判勝負
     assert amount_table(amounts_rows(), "lump").loc[0, "途徑 1 超過 6 萬美元"] == "未超過"
     assert estate_warnings(amounts_rows()) == ["每月 NT$1 萬：2024-05-15 起持有超過 6 萬美元"]
     text = estate_warning_text(amounts_rows())
     assert text.count("\n- ") == 1 and "遺產稅" in text
     assert estate_warning_text(amounts_rows()[amounts_rows()["mode"] == "lump"]) == ""
+
+
+def test_winner_ties_below_threshold():
+    assert TIE_PP == 0.1
+    assert winner({"途徑 1": 0.1514, "途徑 2": 0.1463, "途徑 3": 0.1461}) == "途徑 1"
+    assert winner({"途徑 1": 0.1514, "途徑 2": 0.1463, "途徑 3": 0.1510}) == "差不多"  # 相差 0.04
+    assert winner({"途徑 1": 0.1514, "途徑 2": 0.1463, "途徑 3": 0.1527}) == "途徑 3"  # 相差 0.13
+    assert winner({"途徑 1": 0.15, "途徑 2": 0.14, "途徑 3": 0.1509}) == "差不多"   # 0.09 < 0.1
+    assert winner({"途徑 1": 0.15, "途徑 2": 0.14, "途徑 3": 0.1511}) == "途徑 3"   # 0.11 ≥ 0.1
+
+
+def test_tie_note_cites_one_year_fx_noise():
+    gaps = pd.DataFrame([dict(years=1, mode="lump", route3_minus_route1_min=-0.9, route3_minus_route1_max=3.37),
+                         dict(years=1, mode="dca", route3_minus_route1_min=-9.0, route3_minus_route1_max=1.0)])
+    note = tie_note(gaps)
+    assert "0.1 個百分點" in note and "-0.90 到 +3.37" in note and "途徑 2" in note
+
+
+def test_amount_table_real_results_ties():
+    """實際結果：股息稅 30%、每月 5 萬（-0.04）與 10 萬（+0.06）差距太小 → 差不多；20 萬（+0.13）→ 途徑 3。"""
+    p = load_planning()
+    t = amount_table(p.amounts[0.30], "dca").set_index("金額")["勝出"]
+    assert t["NT$5 萬"] == "差不多" and t["NT$10 萬"] == "差不多"
+    assert t["NT$1 萬"] == "途徑 1" and t["NT$20 萬"] == "途徑 3"
+    for tax in (0.30, 0.15):  # 不是「差不多」的列，勝出的途徑和報告原本的判定相同
+        for mode in ("dca", "lump"):
+            a = p.amounts[tax][p.amounts[tax]["mode"] == mode].sort_values("amount").reset_index(drop=True)
+            shown = amount_table(p.amounts[tax], mode)["勝出"]
+            keep = shown != "差不多"
+            assert (shown[keep] == a.loc[keep, "勝出"]).all()
+
+
+def test_breakeven_conclusion_includes_yield_and_horizon_uncertainty():
+    p = load_planning()
+    text = breakeven_conclusion(p.breakeven, p.horizon)
+    assert "大約每月數萬元以上，途徑 3 才有優勢" in text
+    assert "殖利率越高、投資越久，門檻越低" in text
+    assert "殖利率（1%～2%）" in text and "投資年數（5～20 年）" in text
+    assert "約 NT$1 萬到 24 萬不等" in text  # 20 年模擬 1.08 萬 ～ 5 年公式 23.4 萬
+    assert "殖利率 2% 約 NT$3.3 萬" in text and "殖利率 1% 約 NT$11.0 萬" in text
+    assert "股息稅降到 15%，途徑 3 在任何金額都不會勝出" in text
+    assert period_label(p.manifests["amounts"]) == "僅限 2015～2026、殖利率 1.48%"
 
 
 def breakeven_rows() -> pd.DataFrame:
@@ -139,6 +182,9 @@ def test_breakeven_and_yield_tables():
     assert t.loc[0, "每月投入的兩平點"] == "約 NT$6.1～6.7 萬"  # 殖利率敏感度不算進範圍
     assert t.loc[0, "單筆投入的兩平點"] == "約 NT$4.1～4.3 萬；模擬在試算的最小金額就已勝出"
     assert t.loc[1, "每月投入的兩平點"] == "不會勝出"
+    labeled = breakeven_table(breakeven_rows(), "僅限 2015～2026、殖利率 1.48%")
+    assert labeled.columns[2] == "每月投入的兩平點（僅限 2015～2026、殖利率 1.48%）"
+    assert labeled.iloc[0, 2] == "約 NT$6.1～6.7 萬"
     y = yield_table(breakeven_rows())
     assert list(y.columns) == ["匯款費", "殖利率 1.0%", "殖利率 2.0%"]
     assert y.loc[0, "殖利率 1.0%"] == "NT$11.0 萬"

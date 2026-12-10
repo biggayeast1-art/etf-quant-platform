@@ -104,6 +104,9 @@ def test_planning_page_renders_with_required_notes():
     assert "不是精確門檻" in captions  # 損益兩平點以範圍呈現
     assert any("遺產稅" in m.value and "6 萬美元" in m.value for m in at.markdown)
     estate = [w.value for w in at.warning if "美國遺產稅提醒" in w.value]
+    markdown = " ".join(m.value for m in at.markdown)
+    assert "大約每月數萬元以上，途徑 3 才有優勢" in markdown and "不是一般適用的門檻" in markdown
+    assert any("差不多" in c.value and "匯率" in c.value for c in at.caption)
     assert len(estate) == 1 and estate[0].count("\n- ") == 6  # 合併成一個框；每月 1～20 萬都會超過 6 萬美元
 
 

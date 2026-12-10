@@ -241,15 +241,38 @@ def ratio_message(gaps: pd.DataFrame, mode: str, min_years: int = 10) -> str:
 
 
 # ---------- 依投入金額選途徑 ----------
+TIE_PP = 0.1  # 最高與第二高的年化報酬相差小於這個數（個百分點）就不判勝負
+
+
+def winner(xirrs: dict[str, float], tie_pp: float = TIE_PP) -> str:
+    """{途徑: XIRR} → 勝出的途徑；第一名與第二名相差小於 tie_pp 個百分點時回傳「差不多」。"""
+    ranked = sorted(xirrs.items(), key=lambda kv: kv[1], reverse=True)
+    if (ranked[0][1] - ranked[1][1]) * 100 < tie_pp:
+        return "差不多"
+    return ranked[0][0]
+
+
+def tie_note(gaps: pd.DataFrame, tie_pp: float = TIE_PP) -> str:
+    """「差不多」門檻的說明：引用 1 年期（單筆）途徑 3 − 途徑 1 在不同起點之間的範圍（匯率時點雜訊）。"""
+    g = gaps[(gaps["years"] == 1) & (gaps["mode"] == "lump")].iloc[0]
+    return (f"「勝出」：最高與第二高的年化報酬相差不到 {tie_pp} 個百分點時標「差不多」，不判勝負。"
+            f"這個門檻遠小於匯率時點造成的雜訊：同樣單筆投入 1 年，途徑 3 − 途徑 1 在不同起點之間可以從 "
+            f"{pp(g['route3_minus_route1_min'])} 到 {pp(g['route3_minus_route1_max'])} 個百分點"
+            "（入金當天換匯、隔天才買，多承受一天的匯率變動）；代理序列在重疊期間的誤差也約 ±0.1。"
+            "途徑 2 − 途徑 1 穩定在約 −0.5，不受這個門檻影響。")
+
+
 def amount_table(amounts: pd.DataFrame, mode: str) -> pd.DataFrame:
     a = amounts[amounts["mode"] == mode].sort_values("amount")
+    winners = [winner({"途徑 1": r["途徑 1 XIRR"], "途徑 2": r["途徑 2 XIRR"], "途徑 3": r["途徑 3 XIRR"]})
+               for _, r in a.iterrows()]
     return pd.DataFrame({
         "金額": a["amount"].map(lambda v: f"NT${v / 10_000:,.0f} 萬"),
         "途徑 1": a["途徑 1 XIRR"].map(pct), "途徑 2": a["途徑 2 XIRR"].map(pct), "途徑 3": a["途徑 3 XIRR"].map(pct),
         "途徑 3 匯款間隔": a["途徑 3 匯款間隔（月）"].map(lambda k: f"每 {int(k)} 個月" if mode == "dca" else "一次"),
         "途徑 3 − 途徑 1（pp）": a["途徑 3 − 途徑 1（pp）"].map(pp),
         "途徑 2 − 途徑 1（pp）": a["途徑 2 − 途徑 1（pp）"].map(pp),
-        "勝出": a["勝出"],
+        "勝出": winners,
         "途徑 1 超過 6 萬美元": a["途徑 1 超過 6 萬美元"].fillna("未超過"),
     }).reset_index(drop=True)
 
@@ -257,15 +280,59 @@ def amount_table(amounts: pd.DataFrame, mode: str) -> pd.DataFrame:
 BREAKEVEN_METHODS = ("模擬", "公式（實現優勢）", "公式（期間殖利率）")
 
 
-def breakeven_table(breakeven: pd.DataFrame) -> pd.DataFrame:
-    """匯款費 × 途徑 1 股息稅：每月、單筆的兩平金額範圍（模擬與兩種公式的最小～最大）。"""
+def period_label(manifest: dict) -> str:
+    """兩平點表格的適用範圍：只代表這段期間與這段期間的殖利率，不是一般門檻。"""
+    return f"僅限 {manifest['start'][:4]}～{manifest['end'][:4]}、殖利率 {manifest['period_dividend_yield']:.2%}"
+
+
+def breakeven_table(breakeven: pd.DataFrame, label: str = "") -> pd.DataFrame:
+    """匯款費 × 途徑 1 股息稅：每月、單筆的兩平金額範圍（模擬與兩種公式的最小～最大）。
+    label：適用範圍（period_label），寫進欄名，表格被單獨截圖時也看得到。"""
+    suffix = f"（{label}）" if label else ""
     rows = []
     for _, r in breakeven.sort_values(["途徑 1 股息稅", "匯款費"], ascending=[False, True]).iterrows():
         row = {"途徑 1 股息稅": f"{r['途徑 1 股息稅']:.0%}", "匯款費": f"NT${r['匯款費']:,.0f}"}
-        for label in ("每月", "單筆"):
-            row[f"{label}投入的兩平點"] = range_text([r[f"{label}・{m}"] for m in BREAKEVEN_METHODS])
+        for kind in ("每月", "單筆"):
+            row[f"{kind}投入的兩平點{suffix}"] = range_text([r[f"{kind}・{m}"] for m in BREAKEVEN_METHODS])
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+YIELD_COLUMNS = ("每月・公式（殖利率 1.0%）", "每月・公式（殖利率 1.5%）", "每月・公式（殖利率 2.0%）")
+HORIZON_COLUMNS = ("每月兩平・模擬", "每月兩平・公式（實現優勢）", "每月匯款兩平・模擬")
+
+
+def breakeven_conclusion(breakeven: pd.DataFrame, horizon: pd.DataFrame, fee: float = 800.0,
+                         tax: float = 0.30) -> str:
+    """兩平點的結論：把殖利率（1%～2%）與投資年數（5～20 年）的不確定性都納入，給一個寬的範圍。
+
+    範圍 = 殖利率敏感度（公式）與各投資年數（模擬、公式）的兩平點的最小～最大，取整到萬元（下限無條件捨去、
+    上限無條件進位），避免看起來很精確。投資年數的結果只有匯款費 800、股息稅 30% 這一組。"""
+    row = breakeven[(breakeven["途徑 1 股息稅"] == tax) & (breakeven["匯款費"] == fee)].iloc[0]
+    by_yield = [float(row[c]) for c in YIELD_COLUMNS]
+    by_years = horizon.sort_values("投資年數")
+    values = by_yield + [float(v) for c in HORIZON_COLUMNS for v in by_years[c]]
+    finite = [v for v in values if 0 < v < math.inf]
+    lo, hi = math.floor(min(finite) / 10_000), math.ceil(max(finite) / 10_000)
+    years = by_years["投資年數"].tolist()
+    shortest, longest = by_years.iloc[0], by_years.iloc[-1]
+    middle = by_years.iloc[len(by_years) // 2]
+    typical = [by_yield[1]] + [middle[c] for c in HORIZON_COLUMNS]  # 殖利率 1.5%、中間的投資年數
+
+    def span(r) -> str:
+        return range_text([r[c] for c in HORIZON_COLUMNS]).replace("約 ", "")
+
+    text = (f"**結論**：匯款費 NT${fee:,.0f}、途徑 1 股息稅 {tax:.0%} 時，**大約每月數萬元以上，途徑 3 才有優勢**；"
+            f"殖利率越高、投資越久，門檻越低。把殖利率（1%～2%）和投資年數（{years[0]}～{years[-1]} 年）的"
+            f"不確定性都算進去，門檻從約 NT${lo} 萬到 {hi} 萬不等："
+            f"殖利率 1.5%、投資 {middle['投資年數']} 年約 {range_text(typical).replace('約 ', '')}；"
+            f"殖利率 2% 約 {amount_text(by_yield[-1])}、投資 {longest['投資年數']} 年約 {span(longest)}；"
+            f"殖利率 1% 約 {amount_text(by_yield[0])}、只投資 {shortest['投資年數']} 年約 {span(shortest)}。")
+    low_tax = breakeven[breakeven["途徑 1 股息稅"] < tax]
+    if len(low_tax) and all(math.isinf(float(v)) for c in low_tax.columns if c.startswith("每月・")
+                            for v in low_tax[c]):
+        text += f"若途徑 1 股息稅降到 {low_tax['途徑 1 股息稅'].max():.0%}，途徑 3 在任何金額都不會勝出。"
+    return text
 
 
 def yield_table(breakeven: pd.DataFrame, tax: float = 0.30) -> pd.DataFrame:
