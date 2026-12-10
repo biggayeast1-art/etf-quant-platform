@@ -40,6 +40,7 @@ python -m venv .venv
 | 下載 00646 每日淨值與市價（元大投信官網，存到 data/nav/） | `.venv\Scripts\python -m src.data.nav` |
 | 投資途徑比較：複委託 VOO／台股 00646／IBKR CSPX，單筆與定期定額、敏感度情境、途徑 3 每月／每季／每年匯款、00646 差距拆解、3-3 代理序列驗證（結果存到 data/reports/routes_*.csv） | `.venv\Scripts\python -m src.routes.report`（第一次會自動下載 00646、CSPX 價格） |
 | 依投入金額選途徑：每月 NT$1～20 萬、單筆 NT$30～1,000 萬，途徑 3 的最佳匯款頻率、損益兩平金額（模擬與公式）、匯款費與預扣稅敏感度、投資年數（結果存到 data/reports/routes_amounts_*.csv，約 1 分鐘） | `.venv\Scripts\python -m src.routes.amounts_report` |
+| 結果範圍：2000 年起每個月初一個起點，投資 1～20 年的好／中／壞（新台幣、含成本與稅；結果存到 data/reports/ranges_*.csv，約 2 分鐘） | `.venv\Scripts\python -m src.routes.ranges_report`（加 `--publish` 複製到 results/ranges/，程式須已 commit） |
 | 跑測試 | `.venv\Scripts\python -m pytest` |
 
 指令開頭的 `.venv\Scripts\python` 代表「用專案虛擬環境裡的 Python」，不需要先啟動虛擬環境。
