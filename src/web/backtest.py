@@ -33,6 +33,11 @@ SIGNIFICANCE_Z = 2.0
 HINDSIGHT_WARNING = "依過去表現挑選標的或權重，回測結果會被高估（後見之明偏誤）"
 MULTIPLE_TESTING = ("同一份歷史資料試越多組策略，越容易碰巧找到「顯著」的一組（多重檢定）："
                     "就算 |z| ≥ 2，也要先想想這是第幾個試過的組合。")
+RF_LABELS = {"TWD": "央行商業本票 31～90 天利率", "USD": "3 個月期美國國庫券（DTB3）"}
+CURRENCY_LABELS = {"TWD": "新台幣", "USD": "美元"}
+# 圖表顏色：策略用藍色、基準用灰色，兩條線一眼可分；回撤圖的紅底（最大回撤）也不會和線混在一起
+STRATEGY_COLOR = "#3B82F6"
+BENCHMARK_COLOR = "#8C8C8C"
 COST_LABELS = {"mainstream": "主流（0.1%、定期定額每筆最高 1 美元）", "conservative": "保守（0.25%、最低 10 美元）", "custom": "自訂"}
 
 
@@ -206,6 +211,16 @@ def metrics_table(run: ToolRun, currency: str, dtb3: pd.Series | None = None, cp
     return pd.DataFrame(rows).T
 
 
+def metrics_title(currency: str) -> str:
+    """指標表標題：寫明幣別與 Sharpe／Sortino／alpha 用的無風險利率（兩種幣別的利率不同，數字不可直接比較）。"""
+    return (f"績效指標（{CURRENCY_LABELS[currency]}計價；Sharpe、Sortino、alpha 的無風險利率："
+            f"{RF_LABELS[currency]}）")
+
+
+def chart_colors(strategy_name: str, benchmark_name: str) -> dict[str, str]:
+    return {strategy_name: STRATEGY_COLOR, benchmark_name: BENCHMARK_COLOR}
+
+
 def twd_decomposition(result: BacktestResult) -> dict[str, float]:
     """新台幣報酬拆解：(1 + 新台幣) = (1 + 美元) × (1 + 匯率影響)。用時間加權的單位淨值，定期定額也適用。
 
@@ -260,6 +275,14 @@ def warnings_for(run: ToolRun) -> list[str]:
 
 # ---------- 動能參數對照 2-7 網格 ----------
 
+def usd_sharpe_note(currency: str) -> str:
+    base = f"這裡的 Sharpe 都是美元 Sharpe：美元報酬，無風險利率為{RF_LABELS['USD']}。"
+    if currency == "USD":
+        return base + "上方指標表目前也是美元，算法相同；期間或成本不同時數字仍會不同。"
+    return (base + f"上方指標表目前是新台幣 Sharpe：新台幣報酬，無風險利率為{RF_LABELS['TWD']}。"
+            "報酬的幣別和無風險利率都不同，兩者不可直接比較；要對照請把幣別切到美元。")
+
+
 @dataclass(frozen=True)
 class MomentumCheck:
     tested: bool
@@ -268,8 +291,10 @@ class MomentumCheck:
 
 
 def momentum_check(spec: StrategySpec, snapshot: Snapshot, cost_preset: str, start: pd.Timestamp,
-                   end: pd.Timestamp, grid_start: pd.Timestamp | None) -> MomentumCheck:
-    """把使用者選的動能參數放回 2-7 的 72 組網格看排名，並提醒挑參數的風險。"""
+                   end: pd.Timestamp, grid_start: pd.Timestamp | None, currency: str = "USD") -> MomentumCheck:
+    """把使用者選的動能參數放回 2-7 的 72 組網格看排名，並提醒挑參數的風險。
+
+    網格的 Sharpe 一律是美元 Sharpe（無風險利率 DTB3）；currency 是指標表目前的幣別，用來決定要不要提醒不可直接比較。"""
     if spec.kind != "momentum":
         raise ValueError("只有動能策略需要對照參數網格")
     key = spec.grid_key
@@ -292,6 +317,7 @@ def momentum_check(spec: StrategySpec, snapshot: Snapshot, cost_preset: str, sta
         f"全部 {g['Sharpe'].min():.2f} ～ {g['Sharpe'].max():.2f}）。",
         f"樣本內（2014 年以前）排第 {int(row['樣本內排名'])} 名 → 樣本外（2015 年起）排第 {int(row['樣本外排名'])} 名。"
         f"樣本內最好的 {best_is} 到樣本外排第 {int(g.loc[best_is, '樣本外排名'])} 名。",
+        usd_sharpe_note(currency),
     ]
     if cost_preset == "custom":
         lines.append("你用的是自訂成本，這裡用主流成本的網格結果對照。")

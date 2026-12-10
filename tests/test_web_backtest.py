@@ -12,6 +12,7 @@ from src.backtest.market import MarketData
 from src.backtest.strategy import BuyAndHold
 from src.research.snapshot import load as load_snapshot
 from src.web import backtest as bt
+from src.web import charts
 from src.web.strategies import StrategySpec, build, validate
 from tests.test_backtest_engine import random_market
 
@@ -170,7 +171,10 @@ def test_momentum_check_prefixed_and_others():
     gs, end = pd.Timestamp("2005-12-30"), pd.Timestamp(snap.manifest["data"]["prices_end"])
     prefixed = bt.momentum_check(StrategySpec("momentum"), snap, "mainstream", gs, end, gs)
     assert prefixed.tested and prefixed.warning is None
-    assert "12-1 前3 IEF 重設" in prefixed.lines[0] and len(prefixed.lines) == 2
+    assert "12-1 前3 IEF 重設" in prefixed.lines[0] and len(prefixed.lines) == 3
+    assert "美元 Sharpe" in prefixed.lines[0] and "DTB3" in prefixed.lines[2] and "不可直接比較" not in prefixed.lines[2]
+    twd = bt.momentum_check(StrategySpec("momentum"), snap, "mainstream", gs, end, gs, currency="TWD")
+    assert "不可直接比較" in twd.lines[2] and "商業本票" in twd.lines[2]
     other = bt.momentum_check(StrategySpec("momentum", top_n=2, reset=False), snap, "custom", pd.Timestamp("2016-01-29"), end, gs)
     assert other.tested and "過度配適" in other.warning
     assert any("自訂成本" in x for x in other.lines) and any("期間" in x for x in other.lines)
@@ -196,3 +200,19 @@ def test_tool_reproduces_grid_sharpe_on_real_data():
     grid = snap.table("robustness_grid.csv", index_col=0)
     expected = grid[grid["成本"] == "mainstream"].loc["12-1 前3 IEF 重設", "Sharpe"]
     assert run.strategy.risk_metrics("USD")["sharpe"] == pytest.approx(expected, abs=1e-9)
+
+
+def test_metrics_title_names_currency_and_risk_free_rate():
+    assert "新台幣" in bt.metrics_title("TWD") and "商業本票 31～90 天" in bt.metrics_title("TWD")
+    assert "美元" in bt.metrics_title("USD") and "DTB3" in bt.metrics_title("USD")
+
+
+def test_benchmark_line_has_contrasting_color():
+    colors = bt.chart_colors("動能 12-1 前 3", "基準：買進持有 SPY 100%")
+    assert colors["基準：買進持有 SPY 100%"] == bt.BENCHMARK_COLOR != bt.STRATEGY_COLOR == colors["動能 12-1 前 3"]
+    idx = pd.date_range("2020-01-31", periods=3, freq="ME")
+    wide = pd.DataFrame({"動能 12-1 前 3": [0, -0.1, 0.0], "基準：買進持有 SPY 100%": [0, -0.2, -0.05]}, index=idx)
+    marks = bt.drawdown_marks((1 + wide.iloc[:, 0]))
+    spec = charts.drawdown_chart(wide, marks, "t", colors=colors).to_dict()
+    line = next(layer for layer in spec["layer"] if layer["mark"]["type"] == "line")
+    assert line["encoding"]["color"]["scale"]["range"] == [bt.STRATEGY_COLOR, bt.BENCHMARK_COLOR]

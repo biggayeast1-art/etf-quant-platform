@@ -150,15 +150,19 @@ for w in bt.warnings_for(run):
 v1, v2 = st.columns(2)
 currency = v1.radio("幣別", ["TWD", "USD"], horizontal=True, format_func={"TWD": "新台幣", "USD": "美元"}.get)
 log = v2.checkbox("對數刻度", value=True)
+benchmark_label = f"基準：{run.benchmark.strategy_name}"
 units = pd.DataFrame({run.strategy.strategy_name: run.strategy.unit_values(currency),
-                      f"基準：{run.benchmark.strategy_name}": run.benchmark.unit_values(currency)})
-st.altair_chart(line_chart(units, "單位淨值（時間加權，期初 = 1；定期定額也排除入金的影響）", "單位淨值", log=log),
+                      benchmark_label: run.benchmark.unit_values(currency)})
+colors = bt.chart_colors(run.strategy.strategy_name, benchmark_label)
+st.altair_chart(line_chart(units, "單位淨值（時間加權，期初 = 1；定期定額也排除入金的影響）", "單位淨值", log=log,
+                           colors=colors),
                 use_container_width=True)
 marks = bt.drawdown_marks(units.iloc[:, 0].dropna())
-st.altair_chart(drawdown_chart(units.apply(drawdown_series), marks, "回撤（紅底：策略最大回撤；灰底：策略最長回本期間）"),
+st.altair_chart(drawdown_chart(units.apply(drawdown_series), marks, "回撤（紅底：策略最大回撤；灰底：策略最長回本期間）",
+                               colors=colors),
                 use_container_width=True)
 
-st.markdown("**績效指標**")
+st.markdown(f"**{bt.metrics_title(currency)}**")
 table = bt.metrics_table(run, currency, dtb3, cp)
 pct = ["年化報酬（時間加權）", "年化波動", "最大回撤", "alpha（年化）"] + [c for c in table.columns if c.startswith("XIRR")]
 shown = table.copy()
@@ -185,8 +189,8 @@ with d2:
         "占投入金額（累計）": st.column_config.NumberColumn(format="percent")})
 
 if s.kind == "momentum":
-    st.markdown("**這組動能參數在 2-7 穩健性檢查中的位置**")
-    check = bt.momentum_check(s, load_snapshot(), inputs.costs.preset, run.start, run.end, grid_start)
+    st.markdown("**這組動能參數在 2-7 穩健性檢查中的位置（美元 Sharpe）**")
+    check = bt.momentum_check(s, load_snapshot(), inputs.costs.preset, run.start, run.end, grid_start, currency)
     for line in check.lines:
         st.markdown(f"- {line}")
     if check.warning:

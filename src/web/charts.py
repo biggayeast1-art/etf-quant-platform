@@ -94,11 +94,11 @@ def bar_chart(df: pd.DataFrame, x: str, y: str, color: str | None, title: str, p
     return alt.Chart(df, title=title).mark_bar().encode(**enc).properties(height=300)
 
 
-def drawdown_chart(wide: pd.DataFrame, marks, title: str) -> alt.LayerChart:
+def drawdown_chart(wide: pd.DataFrame, marks, title: str, colors: dict[str, str] | None = None) -> alt.LayerChart:
     """回撤折線＋兩個標記：淺灰底 = 最長回本期間（策略），紅色底 = 最大回撤的高點 → 最低點（策略）。
 
     marks：src.web.backtest.DrawdownMarks（只標第一欄＝策略）。"""
-    base = line_chart(wide, title, "回撤", percent=True)
+    base = line_chart(wide, title, "回撤", percent=True, colors=colors)
     spans = []
     if marks.recovery_start is not None:
         label = f"最長回本 {marks.recovery_days} 天" + ("" if marks.recovered else "（期末仍未回本）")
