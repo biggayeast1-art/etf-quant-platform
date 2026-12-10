@@ -35,7 +35,7 @@
 - data/              下載的資料（不進 Git）
 
 ## 常用指令
-- 啟動虛擬環境：source .venv/bin/activate（Windows：.venv\Scripts\activate）
+- 啟動虛擬環境：source .venv/bin/activate（Windows 不用 activate，指令一律以 .venv\Scripts\python 開頭）
 - 執行測試：pytest
 - 啟動網站：streamlit run app/main.py
 - 給我的 Windows 指令一律用 .venv\Scripts\python 開頭（我的電腦無法 activate）；新功能的指令補進 docs/USAGE.md 的表格。
@@ -64,7 +64,4 @@
 - Commit 訊息用英文、簡短描述做了什麼（例如：add max drawdown calculation）。
 
 ## 目前進度
-- 階段 1：資料層 + ETF 篩選器（已完成）
-- 階段 2：回測引擎 + 績效評估 + 回測／研究網頁（已完成，2026-12-10）
-- 階段 3：台灣投資人的投資途徑比較（複委託美股 ETF／台灣掛牌 ETF／UCITS ETF）、結果範圍規劃工具、介面重新設計、部署
-- 階段 4：機器學習（選做）、比特幣（選做）；模擬交易不做
+目前進度見 docs/PLAN.md 第 4 節。
