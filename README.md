@@ -102,15 +102,15 @@ macOS／Linux 把 `.venv\Scripts\python` 換成 `.venv/bin/python`。完整指�
 from src.backtest.config import BacktestConfig, CommissionSchedule, CONSERVATIVE_COSTS
 
 my_broker = BacktestConfig(
-    commission=CommissionSchedule(rate=0.0015, min_usd=3.0),
-    dca_commission=CommissionSchedule(rate=0.0, fixed_usd=0.5),
+    commission=CommissionSchedule(rate=0.0015, min_fee=3.0),
+    dca_commission=CommissionSchedule(rate=0.0, fixed_fee=0.5),
     fx_spread_buy=0.0015,          # 換匯價差也依自己的銀行調整
     withholding_tax_by_ticker={"BND": 0.0},  # 例如券商對債券 ETF 的利息相關配息免扣
 )
 conservative = BacktestConfig(**CONSERVATIVE_COSTS)  # 一行切換到保守情境
 ```
 
-最低交易門檻會自動由「最低收費＋每筆固定金額」推算（確保手續費不超過交易金額 1%）。要覆寫情境組裡已有的欄位，寫成 `BacktestConfig(**{**CONSERVATIVE_COSTS, "min_trade_usd": 200})`。
+最低交易門檻會自動由「最低收費＋每筆固定金額」推算（確保手續費不超過交易金額 1%）。要覆寫情境組裡已有的欄位，寫成 `BacktestConfig(**{**CONSERVATIVE_COSTS, "min_trade": 200})`。
 
 ## 專案結構
 ```

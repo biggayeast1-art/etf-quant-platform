@@ -62,8 +62,8 @@ def test_band_triggers_exactly_when_drift_exceeds():
     # 1/9 總值 1,180 → AAA 目標 708 = 54.4615 股：賣 72 美元；BBB 目標 472：買 72 美元
     sell = reb[reb["side"] == "sell"].iloc[0]
     buy = reb[reb["side"] == "buy"].iloc[0]
-    assert (sell["ticker"], sell["value_usd"]) == ("AAA", pytest.approx(72))
-    assert (buy["ticker"], buy["value_usd"]) == ("BBB", pytest.approx(72))
+    assert (sell["ticker"], sell["value"]) == ("AAA", pytest.approx(72))
+    assert (buy["ticker"], buy["value"]) == ("BBB", pytest.approx(72))
     pos = r.positions.iloc[-1]
     assert pos["AAA"] * 13 / 1180 == pytest.approx(0.6)
 
@@ -72,7 +72,7 @@ def test_band_not_triggered_when_trade_below_min_trade():
     # 需要調整的金額 = 6.10% × 1,180 = 72 美元 < 門檻 100 → 引擎反正不會成交，策略不觸發
     strategy = Rebalance(W, band=0.05)
     log = record_orders(strategy)
-    r = run_backtest(strategy, two_asset_market(BAND_DATES, BAND_AAA), cfg(min_trade_usd=100.0))
+    r = run_backtest(strategy, two_asset_market(BAND_DATES, BAND_AAA), cfg(min_trade=100.0))
     assert [d for d, o in log if o is not None] == [BAND_DATES[0]]
     assert (r.trades["side"] == "buy").all()
 
@@ -82,8 +82,8 @@ def test_turnover_hand_example():
     t = r.turnover()
     # 買進 1,000（建倉）+ 72，賣出 72 → min = 72
     # 每日淨值 1000, 1000, 1000, 1120, 1180, 1180 → 平均 1,080；期間 1/2 ~ 1/9 = 7 天
-    assert (t["buys_usd"], t["sells_usd"]) == (pytest.approx(1072), pytest.approx(72))
-    assert t["avg_nav_usd"] == pytest.approx(1080)
+    assert (t["buys"], t["sells"]) == (pytest.approx(1072), pytest.approx(72))
+    assert t["avg_nav"] == pytest.approx(1080)
     assert t["turnover"] == pytest.approx(72 / 1080 / (7 / 365.25))
 
 
@@ -125,12 +125,12 @@ def test_quarterly_dca_full_rebalance_on_contribution_day():
             values = {t: pos[t] * prices[t].loc[d, "open"] for t in W}  # 開盤成交後的市值
             total = sum(values.values())
             assert values["AAA"] / total == pytest.approx(0.6)
-            assert r.daily.loc[d, "cash_usd"] == pytest.approx(0, abs=1e-6)  # 新現金全部投入
+            assert r.daily.loc[d, "cash"] == pytest.approx(0, abs=1e-6)  # 新現金全部投入
         else:
             assert (day["reason"] == "dca").all()  # 其他月份：照 60/40 買新現金，不賣
-            values = day.set_index("ticker")["value_usd"]
+            values = day.set_index("ticker")["value"]
             assert values["AAA"] / values.sum() == pytest.approx(0.6)
-            assert r.daily.loc[d, "cash_usd"] == pytest.approx(0, abs=1e-6)
+            assert r.daily.loc[d, "cash"] == pytest.approx(0, abs=1e-6)
 
 
 # ---------- (c) 入金再平衡：手算 ----------
@@ -162,8 +162,8 @@ def test_cash_flow_rebalance_hand_example():
     assert orders[CF_DATES[3]] == W
     mar = r.trades[r.trades["date"] == CF_DATES[4]].set_index("ticker")
     assert mar.loc["AAA", "side"] == "sell"
-    assert mar.loc["AAA", "value_usd"] == pytest.approx(5300 - 0.6 * 7148)
-    assert mar.loc["BBB", "value_usd"] == pytest.approx(0.4 * 7148 - 848)
+    assert mar.loc["AAA", "value"] == pytest.approx(5300 - 0.6 * 7148)
+    assert mar.loc["BBB", "value"] == pytest.approx(0.4 * 7148 - 848)
     # 兩次入金之間（2/1、3/1 收盤後非入金前一天）不檢查
     assert set(orders) == {CF_DATES[0], CF_DATES[1], CF_DATES[3]}
 
@@ -178,9 +178,9 @@ def test_gap_allocation_engine_hand():
     strategy = Scheduled({dates[0]: {"AAA": 0.5, "BBB": 0.1}, dates[1]: CashBuy({"AAA": 0.5, "BBB": 0.3}, to_target=True)})
     r = run_backtest(strategy, market, cfg())
     day = r.trades[r.trades["date"] == dates[2]].set_index("ticker")
-    assert day.loc["AAA", "value_usd"] == pytest.approx(100)
-    assert day.loc["BBB", "value_usd"] == pytest.approx(260)
-    assert r.daily.loc[dates[2], "cash_usd"] == pytest.approx(40)
+    assert day.loc["AAA", "value"] == pytest.approx(100)
+    assert day.loc["BBB", "value"] == pytest.approx(260)
+    assert r.daily.loc[dates[2], "cash"] == pytest.approx(40)
 
 
 def test_gap_allocation_cash_less_than_gaps():
@@ -190,7 +190,7 @@ def test_gap_allocation_cash_less_than_gaps():
     r = run_backtest(strategy, two_asset_market(dates, [10] * 6), cfg())
     day = r.trades[r.trades["date"] == dates[2]]
     assert day["ticker"].tolist() == ["BBB"]
-    assert day["value_usd"].iloc[0] == pytest.approx(100)
+    assert day["value"].iloc[0] == pytest.approx(100)
 
 
 def test_cash_flow_uses_regular_commission():
@@ -203,7 +203,7 @@ def test_cash_flow_uses_regular_commission():
     )
     r = run_backtest(Rebalance(W, band=0.05, cash_flow=True), cf_market(), config)
     cf = r.trades[r.trades["reason"] == "cashflow"]
-    assert (cf["commission_usd"] / cf["value_usd"]).tolist() == pytest.approx([0.01] * len(cf))
+    assert (cf["commission"] / cf["value"]).tolist() == pytest.approx([0.01] * len(cf))
 
 
 # ---------- 其他規則 ----------
@@ -214,10 +214,10 @@ def test_drift_ignores_idle_cash():
     from src.backtest.portfolio import Portfolio
 
     market = two_asset_market(BAND_DATES, [10] * 6)
-    pf = Portfolio(cash_usd=500, shares={"AAA": 30, "BBB": 20})
+    pf = Portfolio(cash=500, shares={"AAA": 30, "BBB": 20})
     assert Rebalance(W, band=0.05).on_day(MarketView(market, 3, 0), pf) is None
     # 對照：持股本身偏離（AAA 40 股 = 66.7%）才觸發
-    pf = Portfolio(cash_usd=500, shares={"AAA": 40, "BBB": 20})
+    pf = Portfolio(cash=500, shares={"AAA": 40, "BBB": 20})
     assert Rebalance(W, band=0.05).on_day(MarketView(market, 3, 0), pf) == W
 
 
@@ -266,11 +266,11 @@ def test_rebalance_invariants(make, execution, fractional, dca):
     t = r.trades
     buys = t["side"] == "buy"
     cash = (
-        r.deposits["amount_usd"].sum() - t.loc[buys, "value_usd"].sum() + t.loc[~buys, "value_usd"].sum()
-        - t["commission_usd"].sum() + r.dividends["net_usd"].sum()
+        r.deposits["amount_acct"].sum() - t.loc[buys, "value"].sum() + t.loc[~buys, "value"].sum()
+        - t["commission"].sum() + r.dividends["net"].sum()
     )
-    assert cash == pytest.approx(r.daily["cash_usd"].iloc[-1], abs=1e-6)
-    assert (r.daily["cash_usd"] >= -1e-9).all()
+    assert cash == pytest.approx(r.daily["cash"].iloc[-1], abs=1e-6)
+    assert (r.daily["cash"] >= -1e-9).all()
     assert (r.positions >= 0).all().all()
     assert np.isfinite(r.metrics()["twr"])
 
@@ -299,10 +299,10 @@ def test_band_dca_mode_contribution_days():
     assert orders[CF_DATES[1]] == CashBuy(W)  # 1/31 偏離 4.29 → 一般定期定額
     assert orders[CF_DATES[3]] == W  # 2/2 AAA 漲到 50 → 偏離超過 → 3/1 完整再平衡
     feb = r.trades[r.trades["date"] == CF_DATES[2]].set_index("ticker")
-    assert (feb["reason"] == "dca").all() and feb["value_usd"].tolist() == pytest.approx([600, 400])
+    assert (feb["reason"] == "dca").all() and feb["value"].tolist() == pytest.approx([600, 400])
     pos = r.positions.loc[CF_DATES[4]]
     assert pos["AAA"] * 50 / (pos["AAA"] * 50 + pos["BBB"] * 10) == pytest.approx(0.6)
-    assert r.daily.loc[CF_DATES[4], "cash_usd"] == pytest.approx(0, abs=1e-9)
+    assert r.daily.loc[CF_DATES[4], "cash"] == pytest.approx(0, abs=1e-9)
 
 
 def test_multi_ticker_dca_with_threshold_buys_every_ticker():
@@ -313,7 +313,7 @@ def test_multi_ticker_dca_with_threshold_buys_every_ticker():
 
     market, _ = random_market(n=500)
     config = BacktestConfig(
-        **{**ZERO_COSTS, "dca_commission": CommissionSchedule(rate=0.0025, min_usd=10), "min_trade_usd": None},
+        **{**ZERO_COSTS, "dca_commission": CommissionSchedule(rate=0.0025, min_fee=10), "min_trade": None},
         initial_capital_twd=0.0, monthly_contribution_twd=30_000.0,
     )
     r = run_backtest(DollarCostAveraging(W), market, config)
@@ -321,4 +321,4 @@ def test_multi_ticker_dca_with_threshold_buys_every_ticker():
     assert set(dca["ticker"]) == {"AAA", "BBB"}
     per_day = dca.groupby("date")["ticker"].nunique()
     assert (per_day == 2).all()  # 每次都兩檔一起買
-    assert (dca["value_usd"] >= 1000 - 1e-9).all()
+    assert (dca["value"] >= 1000 - 1e-9).all()

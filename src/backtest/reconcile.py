@@ -3,7 +3,7 @@
 成本 0、稅 0 時，兩者唯一的差別應該只有「配息什麼時候、用什麼價格再投入」：
     reconcile 模式  完全照 Yahoo 公式 → 差距應只有小數捨入（驗證引擎帳務正確）
     預設模式        配息次一交易日開盤才買回 → 差距就是這個時間差的影響
-    min_trade_usd   小額配息累積到門檻才投入 → 再多一點現金拖累
+    min_trade   小額配息累積到門檻才投入 → 再多一點現金拖累
     cash 模式       配息完全不再投入 → 差距大約等於配息的複利貢獻
 
 比較區間：第 1 天收盤（開始持有）到結束日，兩邊都用這段的累積報酬。
@@ -24,11 +24,11 @@ from src.backtest.strategy import BuyAndHold
 from src.data.prices import get_prices
 
 SCENARIOS = [
-    ("reconcile（Yahoo 公式）", dict(dividends="reconcile", min_trade_usd=0.0)),
-    ("預設：次日開盤再投入", dict(dividends="reinvest", min_trade_usd=0.0)),
-    ("次日收盤再投入", dict(dividends="reinvest", min_trade_usd=0.0, execution="next_close")),
-    ("次日開盤＋門檻 100 美元", dict(dividends="reinvest", min_trade_usd=100.0)),
-    ("配息留現金", dict(dividends="cash", min_trade_usd=0.0)),
+    ("reconcile（Yahoo 公式）", dict(dividends="reconcile", min_trade=0.0)),
+    ("預設：次日開盤再投入", dict(dividends="reinvest", min_trade=0.0)),
+    ("次日收盤再投入", dict(dividends="reinvest", min_trade=0.0, execution="next_close")),
+    ("次日開盤＋門檻 100 美元", dict(dividends="reinvest", min_trade=100.0)),
+    ("配息留現金", dict(dividends="cash", min_trade=0.0)),
 ]
 
 
@@ -43,7 +43,7 @@ def reconcile(ticker: str, years: int, market: MarketData | None = None, adj_clo
     for label, overrides in SCENARIOS:
         config = BacktestConfig(start=str(start.date()), **{**ZERO_COSTS, **overrides})
         result = run_backtest(BuyAndHold(ticker), market, config)
-        nav = result.daily["nav_usd"].iloc[1:]  # 第 1 天收盤起持有
+        nav = result.daily["nav"].iloc[1:]  # 第 1 天收盤起持有
         base = adj.reindex(nav.index)
         engine_ret = nav.iloc[-1] / nav.iloc[0] - 1
         adj_ret = base.iloc[-1] / base.iloc[0] - 1
@@ -55,7 +55,7 @@ def reconcile(ticker: str, years: int, market: MarketData | None = None, adj_clo
                 "adj_close 報酬": adj_ret,
                 "差距（百分點）": (engine_ret - adj_ret) * 100,
                 "途中最大差距（百分點）": path_gap * 100,
-                "期末現金（美元）": result.daily["cash_usd"].iloc[-1],
+                "期末現金（美元）": result.daily["cash"].iloc[-1],
                 "配息次數": len(result.dividends),
             }
         )

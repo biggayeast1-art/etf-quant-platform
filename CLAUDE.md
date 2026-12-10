@@ -24,6 +24,7 @@
 - src/backtest/      回測引擎
 - src/ml/            機器學習（階段 4，選做）
 - src/metrics/       績效指標
+- src/routes/        台灣投資人的投資途徑比較（階段 3-2）
 - src/research/      研究結果版本（snapshot）與結論檢查（claims）
 - src/web/           網站用的計算（有單元測試，頁面只負責顯示）
 - notebooks/         研究用筆記本

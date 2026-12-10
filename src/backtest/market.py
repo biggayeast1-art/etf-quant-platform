@@ -49,7 +49,14 @@ class MarketData:
         prices: dict[str, pd.DataFrame],
         fx: pd.Series,
         calendar_ticker: str = "SPY",
+        fx_same_day: bool = True,
     ) -> None:
+        """calendar_ticker：用哪一檔的交易日當日曆（3-2：台灣掛牌用 00646.TW、倫敦掛牌用 CSPX.L）。
+
+        fx_same_day：該交易所收盤時，當天的匯率是否已經公布。匯率是紐約中午的報價（FRED DEXTAUS），
+        美國收盤（紐約 16:00）已知 → True；倫敦收盤（紐約 11:30）、台灣收盤（紐約前一晚）還不知道 → False，
+        這時「收盤時已知的匯率」只能用前一天以前的，不可前視。
+        """
         if calendar_ticker not in prices:
             raise ValueError(f"交易日曆用的 {calendar_ticker} 不在價格資料中")
         fx = fx.dropna()
@@ -73,6 +80,9 @@ class MarketData:
         self.fx_close = align_fx_to_dates(fx, calendar)["usd_twd"].to_numpy(float)
         # 往前一個日曆天再找「當天或之前」= 嚴格早於 t 日的匯率
         self.fx_before = align_fx_to_dates(fx, calendar - pd.Timedelta(days=1))["usd_twd"].to_numpy(float)
+        self.fx_same_day = fx_same_day
+        # 收盤時已知的匯率：收盤成交、第 0 天入金、策略的入金估計用這個（估值是事後量測，用 fx_close）
+        self.fx_known = self.fx_close if fx_same_day else self.fx_before
 
     def index_range(self, start: str | None, end: str | None) -> tuple[int, int]:
         """回測期間在日曆上的 (起始位置, 結束位置)，兩端都包含。起始日為第一個 >= start 的交易日。"""
@@ -86,8 +96,8 @@ class MarketData:
         return (self.open if execution == "next_open" else self.close)[ticker][i]
 
     def execution_fx(self, i: int, execution: str) -> float:
-        """成交當下已知的匯率：開盤只能用前一天以前的，收盤可用當天的。"""
-        return self.fx_before[i] if execution == "next_open" else self.fx_close[i]
+        """成交當下已知的匯率：開盤只能用前一天以前的；收盤用收盤時已知的（美國收盤 = 當天，其他市場 = 前一天以前）。"""
+        return self.fx_before[i] if execution == "next_open" else self.fx_known[i]
 
 
 class MarketView:
@@ -102,15 +112,15 @@ class MarketView:
         i: int,
         start_index: int,
         contribution_tomorrow: bool = False,
-        expected_contribution_usd: float = 0.0,
-        min_trade_usd: float = 0.0,
+        expected_contribution: float = 0.0,
+        min_trade: float = 0.0,
     ) -> None:
         self._market = market
         self._i = i
         self._start = start_index
         self._contribution_tomorrow = contribution_tomorrow
-        self._expected_contribution_usd = expected_contribution_usd
-        self._min_trade_usd = min_trade_usd
+        self._expected_contribution = expected_contribution
+        self._min_trade = min_trade
 
     @property
     def today(self) -> pd.Timestamp:
@@ -126,15 +136,15 @@ class MarketView:
         return self._contribution_tomorrow
 
     @property
-    def expected_contribution_usd(self) -> float:
+    def expected_contribution(self) -> float:
         """明天預計入金的美元金額（估計值，只供決策）：新台幣金額 ÷ (今天已知匯率 × (1 + 換匯價差))。
         實際入金用成交當下的匯率，會略有不同。明天沒有入金時為 0。"""
-        return self._expected_contribution_usd
+        return self._expected_contribution
 
     @property
-    def min_trade_usd(self) -> float:
+    def min_trade(self) -> float:
         """一般下單的最低交易金額（低於此金額的調整引擎不會執行）。策略可用來避免發出做不到的單。"""
-        return self._min_trade_usd
+        return self._min_trade
 
     @property
     def next_date(self) -> pd.Timestamp | None:
@@ -163,14 +173,14 @@ class MarketView:
         return last_valid(self._market.close[ticker], self._i, self._i)[0]
 
 
-def load_market(tickers: list[str], calendar_ticker: str = "SPY") -> MarketData:
+def load_market(tickers: list[str], calendar_ticker: str = "SPY", fx_same_day: bool = True) -> MarketData:
     """從本地快取（沒有就下載）載入價格與匯率。"""
     from src.data.fx import get_fx
     from src.data.prices import get_prices
 
     names = sorted({t.upper() for t in tickers} | {calendar_ticker})
     prices = {t: get_prices(t) for t in names}
-    return MarketData(prices, get_fx(), calendar_ticker=calendar_ticker)
+    return MarketData(prices, get_fx(), calendar_ticker=calendar_ticker, fx_same_day=fx_same_day)
 
 
 def last_valid(values: np.ndarray, i: int, max_back: int) -> tuple[float, int]:

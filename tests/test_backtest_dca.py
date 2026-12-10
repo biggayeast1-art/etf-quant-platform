@@ -41,13 +41,13 @@ def test_dca_hand_example():
     r = run_backtest(DollarCostAveraging("AAA"), dca_market(), cfg())
     # 入金：2/1、3/1 各 1,000 美元（每月第一個交易日）
     assert r.deposits["date"].tolist() == [D[2], D[4]]
-    assert r.deposits["amount_usd"].tolist() == pytest.approx([1000, 1000])
+    assert r.deposits["amount_acct"].tolist() == pytest.approx([1000, 1000])
     # 入金當天開盤就買：2/1 以 10 元買 100 股，3/1 以 8 元買 125 股
     dca = r.trades[r.trades["reason"] == "dca"]
     assert dca["date"].tolist() == [D[2], D[4]]
     assert dca["shares"].tolist() == pytest.approx([100, 125])
     # 帳戶淨值：入金前 0；2/1 100×11、2/2 100×12、3/1 225×8、3/4 225×9
-    assert r.daily["nav_usd"].tolist() == pytest.approx([0, 0, 1100, 1200, 1800, 2025])
+    assert r.daily["nav"].tolist() == pytest.approx([0, 0, 1100, 1200, 1800, 2025])
     assert r.total_invested_twd == 60_000
 
 
@@ -111,30 +111,30 @@ def test_contribution_fx_follows_execution_time():
     r_open = run_backtest(DollarCostAveraging("AAA"), dca_market(fx=fx), cfg())
     r_close = run_backtest(DollarCostAveraging("AAA"), dca_market(fx=fx), cfg(execution="next_close"))
     # 開盤成交：入金在開盤前，當天中午的匯率還沒出來 → 用前一天的；收盤成交可用當天的
-    assert r_open.deposits["usd_twd"].tolist() == [30.5, 31.5]
-    assert r_close.deposits["usd_twd"].tolist() == [31.0, 32.0]
+    assert r_open.deposits["fx_twd"].tolist() == [30.5, 31.5]
+    assert r_close.deposits["fx_twd"].tolist() == [31.0, 32.0]
 
 
 def test_dca_uses_dca_commission():
     config = cfg(
         commission=CommissionSchedule(rate=0.01),  # 一般下單 1%
-        dca_commission=CommissionSchedule(rate=0.001, max_usd=1.0),  # 定期定額 0.1%、最高 1 美元
+        dca_commission=CommissionSchedule(rate=0.001, max_fee=1.0),  # 定期定額 0.1%、最高 1 美元
     )
     r = run_backtest(DollarCostAveraging("AAA"), dca_market(), config)
     dca = r.trades[r.trades["reason"] == "dca"]
     # 1,000 美元：v + 0.1% × v = 1,000 → v = 999.0010，手續費 0.999（未到上限 1）
-    assert dca["value_usd"].iloc[0] == pytest.approx(1000 / 1.001)
-    assert dca["commission_usd"].iloc[0] == pytest.approx(1000 / 1.001 * 0.001)
+    assert dca["value"].iloc[0] == pytest.approx(1000 / 1.001)
+    assert dca["commission"].iloc[0] == pytest.approx(1000 / 1.001 * 0.001)
 
 
 def test_dca_commission_cap():
     # 每月 300,000 台幣 = 10,000 美元：0.1% = 10 → 封頂 1 美元，v = 9,999
     r = run_backtest(DollarCostAveraging("AAA"), dca_market(), cfg(
-        monthly_contribution_twd=300_000, dca_commission=CommissionSchedule(rate=0.001, max_usd=1.0)
+        monthly_contribution_twd=300_000, dca_commission=CommissionSchedule(rate=0.001, max_fee=1.0)
     ))
     dca = r.trades[r.trades["reason"] == "dca"]
-    assert dca["commission_usd"].tolist() == pytest.approx([1.0, 1.0])
-    assert dca["value_usd"].iloc[0] == pytest.approx(9_999)
+    assert dca["commission"].tolist() == pytest.approx([1.0, 1.0])
+    assert dca["value"].iloc[0] == pytest.approx(9_999)
 
 
 def test_strategy_returns_none_except_order_days():
@@ -166,15 +166,15 @@ def test_conservative_threshold_buys_every_few_months():
     # 累積 3 個月 = 1,000，扣 10 美元手續費只能買 990 < 門檻 → 第 4 個月（1,333 − 10）才買
     market, _ = random_market(n=300)  # 約 14 個月
     config = BacktestConfig(
-        **{**ZERO_COSTS, "dca_commission": CommissionSchedule(rate=0.0025, min_usd=10), "min_trade_usd": None},
+        **{**ZERO_COSTS, "dca_commission": CommissionSchedule(rate=0.0025, min_fee=10), "min_trade": None},
         initial_capital_twd=0.0, monthly_contribution_twd=10_000.0,
     )
     r = run_backtest(DollarCostAveraging("AAA"), market, config)
     dca = r.trades[r.trades["reason"] == "dca"]
     n_deposits = len(r.deposits)
     assert len(dca) == n_deposits // 4
-    assert (dca["value_usd"] >= 1000).all()
-    assert (dca["commission_usd"] / dca["value_usd"] <= 0.01 + 1e-12).all()
+    assert (dca["value"] >= 1000).all()
+    assert (dca["commission"] / dca["value"] <= 0.01 + 1e-12).all()
 
 
 # ---------- TWR／XIRR 的性質 ----------
@@ -226,7 +226,7 @@ def test_liquidation_value_hand_example():
     r = run_backtest(DollarCostAveraging("AAA"), dca_market(), config)
     shares = r.positions.iloc[-1]["AAA"]
     gross = shares * 9 * (1 - 0.0005)  # 期末收盤 9，賣出滑價 5 bps
-    usd = r.daily["cash_usd"].iloc[-1] + gross - gross * 0.001  # 一般下單手續費 0.1%
+    usd = r.daily["cash"].iloc[-1] + gross - gross * 0.001  # 一般下單手續費 0.1%
     assert r.liquidation_value("USD") == pytest.approx(usd)
     assert r.liquidation_value("TWD") == pytest.approx(usd * 30 * (1 - 0.002))  # 換回新台幣扣 0.2%
     assert r.xirr("TWD", liquidate=True) < r.xirr("TWD")
@@ -277,13 +277,13 @@ def test_dca_cash_identity(execution, fractional):
     t = r.trades
     buys = t["side"] == "buy"
     cash = (
-        r.deposits["amount_usd"].sum() - t.loc[buys, "value_usd"].sum() + t.loc[~buys, "value_usd"].sum()
-        - t["commission_usd"].sum() + r.dividends["net_usd"].sum()
+        r.deposits["amount_acct"].sum() - t.loc[buys, "value"].sum() + t.loc[~buys, "value"].sum()
+        - t["commission"].sum() + r.dividends["net"].sum()
     )
-    assert cash == pytest.approx(r.daily["cash_usd"].iloc[-1], abs=1e-6)
-    assert (r.daily["cash_usd"] >= 0).all()
+    assert cash == pytest.approx(r.daily["cash"].iloc[-1], abs=1e-6)
+    assert (r.daily["cash"] >= 0).all()
     assert (t["side"] == "buy").all()  # 定期定額從不賣出
-    assert (t.loc[t["reason"] == "dca", "commission_usd"] <= 1.0 + 1e-12).all()  # 主流定期定額最高 1 美元
+    assert (t.loc[t["reason"] == "dca", "commission"] <= 1.0 + 1e-12).all()  # 主流定期定額最高 1 美元
 
 
 def test_future_prices_do_not_change_past_with_contributions():
@@ -350,4 +350,4 @@ def test_cash_buy_weights_apply_to_all_current_cash():
 
     r = run_backtest(Half(), dca_market(), cfg())
     # 2/1 現金 1,000 → 買 500；3/1 現金 500 + 1,000 = 1,500 → 買 750
-    assert r.trades["value_usd"].tolist() == pytest.approx([500, 750])
+    assert r.trades["value"].tolist() == pytest.approx([500, 750])

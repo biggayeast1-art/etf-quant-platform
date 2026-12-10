@@ -238,11 +238,11 @@ def test_momentum_invariants(safe, fractional):
     t = r.trades
     buys = t["side"] == "buy"
     cash = (
-        r.deposits["amount_usd"].sum() - t.loc[buys, "value_usd"].sum() + t.loc[~buys, "value_usd"].sum()
-        - t["commission_usd"].sum() + r.dividends["net_usd"].sum()
+        r.deposits["amount_acct"].sum() - t.loc[buys, "value"].sum() + t.loc[~buys, "value"].sum()
+        - t["commission"].sum() + r.dividends["net"].sum()
     )
-    assert cash == pytest.approx(r.daily["cash_usd"].iloc[-1], abs=1e-6)
-    assert (r.daily["cash_usd"] >= -1e-9).all()
+    assert cash == pytest.approx(r.daily["cash"].iloc[-1], abs=1e-6)
+    assert (r.daily["cash"] >= -1e-9).all()
     # 每次調整後：持有的就是當月選股結果，未入選的出清；零股時權重各 1/2
     for d in sorted(set(t.loc[t["reason"] == "target", "date"])):  # 配息再投入的日子不是調整日
         i = market.dates.get_loc(d)
@@ -252,7 +252,7 @@ def test_momentum_invariants(safe, fractional):
         assert held == {k for k, w in target.items() if w > 0}
         if fractional:
             values = {k: pos[k] * prices[k].loc[d, "close"] for k in held}
-            total = r.daily.loc[d, "nav_usd"]
+            total = r.daily.loc[d, "nav"]
             for k in held:
                 # 權重依成交前淨值計算，扣掉手續費與滑價後略低於 1/2（主流成本約 0.1%）
                 assert values[k] / total == pytest.approx(target[k], rel=3e-3)

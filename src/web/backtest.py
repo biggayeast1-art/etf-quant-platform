@@ -59,7 +59,7 @@ class CostInputs:
         if self.preset in ("mainstream", "conservative"):
             out = dict(COST_PRESETS[self.preset])
         elif self.preset == "custom":
-            schedule = CommissionSchedule(rate=self.commission_rate, min_usd=self.commission_min_usd)
+            schedule = CommissionSchedule(rate=self.commission_rate, min_fee=self.commission_min_usd)
             out = {**MAINSTREAM_COSTS, "commission": schedule, "dca_commission": schedule,
                    "slippage_bps": self.slippage_bps, "fx_spread_buy": self.fx_spread, "fx_spread_sell": self.fx_spread,
                    "withholding_tax": self.withholding_tax}
@@ -230,14 +230,15 @@ def twd_decomposition(result: BacktestResult) -> dict[str, float]:
     fx_effect = (1 + twd) / (1 + usd) - 1
     d = result.daily
     first = pd.Timestamp(result.deposits["date"].iloc[0])
-    raw_fx = d["usd_twd"].iloc[-1] / d.loc[first, "usd_twd"] - 1
+    raw_fx = d["fx_twd"].iloc[-1] / d.loc[first, "fx_twd"] - 1
     return {"美元報酬": usd, "匯率影響（含換匯價差）": fx_effect, "新台幣報酬": twd, "期間匯率變動（參考）": raw_fx}
 
 
 def cost_table(result: BacktestResult) -> pd.DataFrame:
     c = result.cost_summary()
     invested = result.total_invested_twd
-    names = {"commission_twd": "手續費", "slippage_twd": "滑價", "fx_spread_twd": "換匯價差", "withholding_tax_twd": "股息預扣稅"}
+    names = {"commission_twd": "手續費", "slippage_twd": "滑價", "fx_spread_twd": "換匯價差", "withholding_tax_twd": "股息預扣稅",
+             "transaction_tax_twd": "交易稅", "deposit_fee_twd": "入金費用"}
     total = sum(c.values())
     rows = [{"項目": names[k], "金額（新台幣）": v, "占總成本": v / total if total else 0.0, "占投入金額（累計）": v / invested}
             for k, v in c.items()]

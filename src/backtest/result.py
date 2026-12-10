@@ -19,22 +19,22 @@ from src.backtest.config import BacktestConfig
 from src.metrics.cashflow import twr_metrics, unit_values, xirr
 
 TRADE_COLUMNS = [
-    "date", "ticker", "side", "shares", "price", "fill_price", "value_usd",
-    "commission_usd", "slippage_usd", "usd_twd", "reason",
+    "date", "ticker", "side", "shares", "price", "fill_price", "value",
+    "commission", "slippage", "tax", "fx_twd", "reason",
 ]
 DIVIDEND_COLUMNS = [
-    "date", "ticker", "shares_held", "per_share", "gross_usd", "tax_usd", "net_usd",
-    "tax_rate", "usd_twd", "reinvested_shares",
+    "date", "ticker", "shares_held", "per_share", "gross", "tax", "net",
+    "tax_rate", "fx_twd", "reinvested_shares",
 ]
-DEPOSIT_COLUMNS = ["date", "amount_twd", "usd_twd", "rate_used", "amount_usd", "fx_cost_twd"]
-CURRENCY_COLUMNS = {"USD": ("nav_usd", "amount_usd"), "TWD": ("nav_twd", "amount_twd")}
+DEPOSIT_COLUMNS = ["date", "amount_twd", "fx_twd", "rate_used", "amount_acct", "fx_cost_twd", "deposit_fee_twd"]
+CURRENCY_COLUMNS = {"USD": ("nav", "amount_acct"), "TWD": ("nav_twd", "amount_twd")}
 
 
 @dataclass
 class BacktestResult:
     strategy_name: str
     config: BacktestConfig
-    daily: pd.DataFrame  # index=date：cash_usd、holdings_usd、nav_usd、usd_twd、nav_twd
+    daily: pd.DataFrame  # index=date：cash、holdings、nav、fx_twd、nav_twd
     positions: pd.DataFrame  # index=date，每欄一檔的股數（收盤後）
     trades: pd.DataFrame  # TRADE_COLUMNS；reason：target／reinvest／dca
     dividends: pd.DataFrame  # DIVIDEND_COLUMNS
@@ -45,6 +45,9 @@ class BacktestResult:
     def _columns(self, currency: str) -> tuple[str, str]:
         if currency not in CURRENCY_COLUMNS:
             raise ValueError(f"currency 必須是 USD 或 TWD，收到 {currency!r}")
+        if currency == "USD" and self.config.account_currency == "TWD":
+            # 台股帳戶的資產以新台幣計價，「美元報酬」沒有對應的現金流；途徑比較一律用新台幣
+            raise ValueError("新台幣帳戶只提供新台幣報酬（currency='TWD'）")
         return CURRENCY_COLUMNS[currency]
 
     def flows(self, currency: str = "TWD") -> pd.Series:
@@ -63,7 +66,7 @@ class BacktestResult:
     # ---------- TWR（單位淨值） ----------
     def pre_flow(self, currency: str = "TWD") -> pd.Series:
         """入金那一刻（入金前）的帳戶價值；新台幣用入金時的中間匯率換算。"""
-        pre = self.daily["pre_flow_usd"].dropna()
+        pre = self.daily["pre_flow"].dropna()
         return pre if currency == "USD" else pre * self.daily["flow_fx"].reindex(pre.index)
 
     def unit_values(self, currency: str = "TWD") -> pd.Series:
@@ -79,19 +82,20 @@ class BacktestResult:
 
     # ---------- 變現 ----------
     def liquidation_value(self, currency: str = "TWD") -> float:
-        """期末全部賣出後實拿：每檔扣滑價與賣出手續費（一般下單），新台幣再扣換回的匯差。"""
+        """期末全部賣出後實拿：每檔扣滑價、交易稅與賣出手續費（一般下單，和引擎的賣出相同），新台幣再扣換回的匯差。"""
         cfg = self.config
-        usd = float(self.daily["cash_usd"].iloc[-1])
+        self._columns(currency)
+        acct = float(self.daily["cash"].iloc[-1])
         last = self.positions.iloc[-1] if not self.positions.empty else pd.Series(dtype=float)
         for ticker, shares in last.items():
             if shares <= 0:
                 continue
             value = shares * self.final_prices[ticker] * (1 - cfg.slippage_bps / 10_000)
-            usd += value - min(cfg.commission.fee(value), value)
+            tax = value * cfg.sell_tax_rate
+            acct += value - tax - min(cfg.commission.fee(value), value - tax)
         if currency == "USD":
-            return usd
-        self._columns(currency)
-        return usd * float(self.daily["usd_twd"].iloc[-1]) * (1 - cfg.fx_spread_sell)
+            return acct
+        return acct * float(self.daily["fx_twd"].iloc[-1]) * (1 - cfg.fx_spread_sell)
 
     # ---------- XIRR ----------
     def xirr(self, currency: str = "TWD", liquidate: bool = False) -> float:
@@ -105,14 +109,23 @@ class BacktestResult:
 
     # ---------- 成本 ----------
     def cost_summary(self) -> dict[str, float]:
-        """各項成本合計，以新台幣計（各筆用發生當時的匯率換算）。"""
+        """各項成本合計，以新台幣計（各筆用發生當時的匯率換算）。
+
+        交易稅與入金費用是 3-2 新增的項目，只在有發生時列出（美元帳戶的回測工具不會多出 0 的列）。"""
         t, d = self.trades, self.dividends
-        return {
-            "commission_twd": float((t["commission_usd"] * t["usd_twd"]).sum()),
-            "slippage_twd": float((t["slippage_usd"] * t["usd_twd"]).sum()),
+        out = {
+            "commission_twd": float((t["commission"] * t["fx_twd"]).sum()),
+            "slippage_twd": float((t["slippage"] * t["fx_twd"]).sum()),
             "fx_spread_twd": float(self.deposits["fx_cost_twd"].sum()),
-            "withholding_tax_twd": float((d["tax_usd"] * d["usd_twd"]).sum()),
+            "withholding_tax_twd": float((d["tax"] * d["fx_twd"]).sum()),
         }
+        transaction_tax = float((t["tax"] * t["fx_twd"]).sum())
+        deposit_fees = float(self.deposits["deposit_fee_twd"].sum())
+        if transaction_tax:
+            out["transaction_tax_twd"] = transaction_tax
+        if deposit_fees:
+            out["deposit_fee_twd"] = deposit_fees
+        return out
 
     # ---------- 換手率（2-4） ----------
     def turnover(self) -> dict[str, float]:
@@ -122,14 +135,14 @@ class BacktestResult:
         平均淨值與年數都從第一筆入金日起算（與 TWR 一致）。
         """
         start = self.deposits["date"].iloc[0]
-        nav = self.daily.loc[start:, "nav_usd"]
+        nav = self.daily.loc[start:, "nav"]
         t = self.trades
-        buys = float(t.loc[t["side"] == "buy", "value_usd"].sum())
-        sells = float(t.loc[t["side"] == "sell", "value_usd"].sum())
+        buys = float(t.loc[t["side"] == "buy", "value"].sum())
+        sells = float(t.loc[t["side"] == "sell", "value"].sum())
         years = (nav.index[-1] - start).days / 365.25
         avg_nav = float(nav.mean())
         annual = min(buys, sells) / avg_nav / years if years > 0 and avg_nav > 0 else 0.0
-        return {"buys_usd": buys, "sells_usd": sells, "avg_nav_usd": avg_nav, "years": years, "turnover": annual}
+        return {"buys": buys, "sells": sells, "avg_nav": avg_nav, "years": years, "turnover": annual}
 
     # ---------- 風險調整指標（2-6） ----------
     def risk_metrics(

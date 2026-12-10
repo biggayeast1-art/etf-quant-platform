@@ -35,7 +35,7 @@ SINGLE_ROWS = ["只有手續費", "只有滑價", "只有換匯價差", "只有�
 def single_costs(costs: dict) -> list[tuple[str, dict, str]]:
     """(列名, 打開哪些參數, cost_summary 裡對應的欄位)。"""
     return [
-        ("只有手續費", dict(commission=costs["commission"], min_trade_usd=None), "commission_twd"),
+        ("只有手續費", dict(commission=costs["commission"], min_trade=None), "commission_twd"),
         ("只有滑價", dict(slippage_bps=costs["slippage_bps"]), "slippage_twd"),
         ("只有換匯價差", dict(fx_spread_buy=costs["fx_spread_buy"]), "fx_spread_twd"),
         ("只有股息預扣稅", dict(withholding_tax=costs["withholding_tax"]), "withholding_tax_twd"),

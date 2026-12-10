@@ -72,11 +72,11 @@ def test_spec_is_hashable_cache_key():
 
 
 def test_cost_inputs():
-    assert bt.CostInputs("conservative").config_kwargs()["commission"].min_usd == 10.0
+    assert bt.CostInputs("conservative").config_kwargs()["commission"].min_fee == 10.0
     c = bt.CostInputs("custom", commission_rate=0.002, commission_min_usd=5, slippage_bps=10, fx_spread=0.001,
                       withholding_tax=0.15, tax_overrides=(("IEF", 0.0),))
     cfg = BacktestConfig(**c.config_kwargs())
-    assert cfg.commission.rate == 0.002 and cfg.dca_commission.min_usd == 5
+    assert cfg.commission.rate == 0.002 and cfg.dca_commission.min_fee == 5
     assert cfg.fx_spread_buy == cfg.fx_spread_sell == 0.001
     assert cfg.tax_rate("IEF") == 0.0 and cfg.tax_rate("SPY") == 0.15
 

@@ -1,0 +1,69 @@
+"""3-2 途徑比較報告：三條途徑的基本比較、敏感度情境、00646 差距拆解，存到 data/reports/routes_*.csv。
+
+    .venv\\Scripts\\python -m src.routes.report
+
+用語規則（3-2 決定）：00646 與 CSPX 的總差距含期初／期末溢折價與日期對齊，不可整段稱為「途徑 2 的年化成本」；
+可以稱為成本的是拆解後的「基金層級落後」（00646 淨值相對 VOO 扣 30% 股息稅），而且要附上逐年範圍。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+
+from src.data.fx import get_fx
+from src.data.nav import get_nav
+from src.routes.compare import END, MODES, START, compare_routes, default_routes, scenario_table
+from src.routes.data import load_route_prices
+from src.routes.nav_gap import decompose, premium_sensitivity
+
+OUT_DIR = Path(__file__).resolve().parents[2] / "data" / "reports"
+TICKERS = ["VOO", "SPY", "00646.TW", "CSPX.L"]
+
+
+def yearly_drag(nav: pd.DataFrame, cspx: pd.Series, voo: pd.DataFrame, fx: pd.Series) -> pd.DataFrame:
+    rows = []
+    for y in range(pd.Timestamp(START).year + 1, pd.Timestamp(END).year):
+        d = decompose(nav, cspx, voo, fx, f"{y}-01-01", f"{y}-12-31")
+        rows.append({"年": y, "基金層級落後": d["gap_fund_drag"], "CSPX − VOO（扣 30%）": d["gap_cspx_vs_voo"],
+                     "溢折價": d["gap_premium"]})
+    return pd.DataFrame(rows).set_index("年")
+
+
+def main() -> None:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    prices, fx = load_route_prices(TICKERS), get_fx()
+    print(f"期間 {START} ～ {END}；三條途徑一律 t 日收盤決定、t+1 日收盤成交\n")
+    for mode, label in MODES.items():
+        table, _ = compare_routes(default_routes(), mode, prices, fx)
+        table.to_csv(OUT_DIR / f"routes_base_{mode}.csv", encoding="utf-8-sig")
+        scen = scenario_table(prices, fx, mode)
+        scen.to_csv(OUT_DIR / f"routes_scenarios_{mode}.csv", encoding="utf-8-sig")
+        print(f"== {label} ==")
+        cols = ["期末變現（新台幣）", "年化報酬（TWR）", "XIRR（變現後）", "最大回撤（月底）"]
+        print(table.set_index("途徑")[cols].to_string(float_format=lambda v: f"{v:,.4f}"))
+        print(scen[["途徑 3 − 途徑 1（pp）", "途徑 3 − 途徑 2（pp）"]].round(2).to_string(), "\n")
+
+    nav = get_nav()
+    d = decompose(nav, prices["CSPX.L"]["close"], prices["VOO"], fx, START, END)
+    sens = premium_sensitivity(nav, prices["CSPX.L"]["close"], prices["VOO"], fx, START, END)
+    yearly = yearly_drag(nav, prices["CSPX.L"]["close"], prices["VOO"], fx)
+    pd.Series(d).to_csv(OUT_DIR / "routes_nav_gap.csv", encoding="utf-8-sig")
+    sens.to_csv(OUT_DIR / "routes_nav_gap_sensitivity.csv", encoding="utf-8-sig", index=False)
+    yearly.to_csv(OUT_DIR / "routes_nav_gap_yearly.csv", encoding="utf-8-sig")
+    pp = lambda v: f"{v * 100:+.2f} 個百分點"  # noqa: E731
+    print("== 00646 比 CSPX 少的報酬（投資人成本之前，連續複利年化）==")
+    print(f"總差距                         {pp(d['gap_total'])}")
+    print(f"  ① CSPX − VOO（股息扣 30%）     {pp(d['gap_cspx_vs_voo'])}  ← 倫敦 UCITS 的結構差異，對日期敏感")
+    print(f"  ② VOO（扣 30%）− 00646 淨值    {pp(d['gap_fund_drag'])}  ← 00646 基金層級的落後"
+          f"（逐年 {yearly['基金層級落後'].min() * 100:.2f}～{yearly['基金層級落後'].max() * 100:.2f}）")
+    print(f"  ③ 期初／期末溢折價             {pp(d['gap_premium'])}  ← 期初 {d['premium_start']:+.2%}、"
+          f"期末 {d['premium_end']:+.2%}，只跟這兩天有關，不是每年的成本")
+    print(f"期初／期末各移動 ±1 天：總差距 {sens['gap_total'].min() * 100:.2f}～{sens['gap_total'].max() * 100:.2f}、"
+          f"② {sens['gap_fund_drag'].min() * 100:.2f}～{sens['gap_fund_drag'].max() * 100:.2f}")
+    print(f"\n已存到 {OUT_DIR}")
+
+
+if __name__ == "__main__":
+    main()

@@ -32,7 +32,7 @@ BENCHMARK = "SPY"
 def summarize_dca(result: BacktestResult) -> dict:
     m = result.metrics("TWD")
     daily = result.daily.loc[m["start"]:]
-    cash_twd = daily["cash_usd"] * daily["usd_twd"]
+    cash_twd = daily["cash"] * daily["fx_twd"]
     return {
         "總投入": result.total_invested_twd,
         "期末淨值（帳面）": float(daily["nav_twd"].iloc[-1]),
@@ -46,7 +46,7 @@ def summarize_dca(result: BacktestResult) -> dict:
         "入金次數": len(result.deposits),
         "買進次數": int((result.trades["reason"] == "dca").sum()),
         "平均閒置現金": float(cash_twd.mean()),
-        "平均閒置比例": float((daily["cash_usd"] / daily["nav_usd"]).mean()),
+        "平均閒置比例": float((daily["cash"] / daily["nav"]).mean()),
         "期間": (m["start"].date(), m["end"].date()),
     }
 

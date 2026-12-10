@@ -101,7 +101,7 @@ class DollarCostAveraging:
         self.name = "定期定額 " + _label(self.weights)
 
     def on_day(self, view: MarketView, portfolio: Portfolio) -> CashBuy | None:
-        if view.contribution_tomorrow or (view.is_first_day and portfolio.cash_usd > 0):
+        if view.contribution_tomorrow or (view.is_first_day and portfolio.cash > 0):
             return CashBuy(dict(self.weights))
         return None
 
@@ -123,7 +123,7 @@ class Rebalance:
     規則：
     - 偏離的分母只算「持股市值」，不含現金：閒置現金（例如保守門檻下累積的入金）是入金時點造成的，
       不是資產配置的偏離，不可觸發再平衡。
-    - 門檻觸發時，若需要的交易金額 < view.min_trade_usd（引擎反正不會成交），不觸發；
+    - 門檻觸發時，若需要的交易金額 < view.min_trade（引擎反正不會成交），不觸發；
       否則會每天發出做不到的單（還會每天取消配息再投入）。
     - 定期定額模式下（cash_flow=False），入金日剛好是再平衡日或門檻觸發日：以完整再平衡為準，
       新現金一併納入目標權重；其他入金日照目標比例買新現金（CashBuy，等同一般定期定額）。
@@ -181,7 +181,7 @@ class Rebalance:
         return view.today.to_period(freq) != nxt.to_period(freq)
 
     def _band_hit(self, drift: float, trade: float, view: MarketView) -> bool:
-        return self.band is not None and drift > self.band + 1e-12 and trade >= view.min_trade_usd
+        return self.band is not None and drift > self.band + 1e-12 and trade >= view.min_trade
 
     def _drift_after_cash(self, values: dict[str, float], cash: float) -> tuple[float, float]:
         """估算：新現金依缺口分配（與引擎 to_target 相同規則）後的最大偏離與需要的交易金額。"""
@@ -201,14 +201,14 @@ class Rebalance:
         return self._max_drift(after)
 
     def on_day(self, view: MarketView, portfolio: Portfolio) -> dict[str, float] | CashBuy | None:
-        if view.is_first_day and portfolio.cash_usd > 0 and not portfolio.held():
+        if view.is_first_day and portfolio.cash > 0 and not portfolio.held():
             return dict(self.weights)
         values = self._values(view, portfolio)
 
         if self.cash_flow:
             if not view.contribution_tomorrow:
                 return None  # 兩次入金之間不檢查偏離
-            cash = portfolio.cash_usd + view.expected_contribution_usd
+            cash = portfolio.cash + view.expected_contribution
             drift, trade = self._drift_after_cash(values, cash)
             if self._band_hit(drift, trade, view):
                 return dict(self.weights)  # 新現金補不回來：完整再平衡（會賣出），新現金一併納入
@@ -217,7 +217,7 @@ class Rebalance:
         due = self.every is not None and self._period_ends_today(view)
         if not due and self.band is not None:
             due = self._band_hit(*self._max_drift(values), view)
-        if due and (portfolio.held() or portfolio.cash_usd > 0 or view.contribution_tomorrow):
+        if due and (portfolio.held() or portfolio.cash > 0 or view.contribution_tomorrow):
             return dict(self.weights)  # 完整再平衡；入金日新現金也一併納入目標權重
         if view.contribution_tomorrow:
             return CashBuy(dict(self.weights))  # 一般定期定額：新現金照目標比例買

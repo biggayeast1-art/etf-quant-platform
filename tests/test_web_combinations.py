@@ -70,12 +70,12 @@ def test_invariants(kind, variant, mode, execution, absolute):
     spec, r = run(kind, variant, mode, execution, absolute, market)
     t, d = r.trades, r.daily
     buys = t["side"] == "buy"
-    cash = (r.deposits["amount_usd"].sum() - t.loc[buys, "value_usd"].sum() + t.loc[~buys, "value_usd"].sum()
-            - t["commission_usd"].sum() + r.dividends["net_usd"].sum())
-    assert cash == pytest.approx(d["cash_usd"].iloc[-1], abs=1e-6)
-    assert (d["cash_usd"] >= -1e-9).all()
+    cash = (r.deposits["amount_acct"].sum() - t.loc[buys, "value"].sum() + t.loc[~buys, "value"].sum()
+            - t["commission"].sum() + r.dividends["net"].sum())
+    assert cash == pytest.approx(d["cash"].iloc[-1], abs=1e-6)
+    assert (d["cash"] >= -1e-9).all()
     assert (r.positions >= -1e-12).all().all()
-    assert np.allclose(d["nav_usd"], d["cash_usd"] + d["holdings_usd"])
+    assert np.allclose(d["nav"], d["cash"] + d["holdings"])
     assert len(t) > 0
 
     held = set(r.positions.columns[(r.positions > 0).any()])
@@ -86,7 +86,7 @@ def test_invariants(kind, variant, mode, execution, absolute):
         dep = pd.to_datetime(r.deposits["date"]).dt.to_period("M")
         expected = pd.period_range(dep.iloc[0], d.index[-1].to_period("M"), freq="M")
         assert dep.tolist() == list(expected)  # 第一次入金之後每個月恰好一次（第一次入金的規則見 test_backtest_dca）
-        share = (d["cash_usd"] / d["nav_usd"]).iloc[-250:]
+        share = (d["cash"] / d["nav"]).iloc[-250:]
         assert share.median() < 0.05  # 新入金在入金當天（或該月第一個交易日）就投入，不會閒置
     if kind == "momentum":  # 動能只在每月第一個交易日調整持股（配息再投入除外）
         first_days = set(d.index.to_series().groupby(d.index.to_period("M")).first())
@@ -114,11 +114,11 @@ def test_conservative_costs_and_tlt(kind, variant, mode):
     _, r = run(kind, variant, mode, "next_open", False, market, bond="TLT", fractional=False, **CONSERVATIVE_COSTS)
     t = r.trades
     buys = t["side"] == "buy"
-    cash = (r.deposits["amount_usd"].sum() - t.loc[buys, "value_usd"].sum() + t.loc[~buys, "value_usd"].sum()
-            - t["commission_usd"].sum() + r.dividends["net_usd"].sum())
-    assert cash == pytest.approx(r.daily["cash_usd"].iloc[-1], abs=1e-6)
-    assert (r.daily["cash_usd"] >= -1e-9).all()
-    assert (t["commission_usd"] <= t["value_usd"] * 0.01 + 1e-9).all()
+    cash = (r.deposits["amount_acct"].sum() - t.loc[buys, "value"].sum() + t.loc[~buys, "value"].sum()
+            - t["commission"].sum() + r.dividends["net"].sum())
+    assert cash == pytest.approx(r.daily["cash"].iloc[-1], abs=1e-6)
+    assert (r.daily["cash"] >= -1e-9).all()
+    assert (t["commission"] <= t["value"] * 0.01 + 1e-9).all()
 
 
 def test_keep_mode_with_dca_is_not_offered_and_why():
@@ -129,7 +129,7 @@ def test_keep_mode_with_dca_is_not_offered_and_why():
     from src.backtest.momentum import MomentumRotation
 
     r = run_backtest(MomentumRotation(POOL, top_n=2, lookback=6, reset=False), market, config("dca", "next_open"))
-    assert (r.daily["cash_usd"] / r.daily["nav_usd"]).iloc[-1] > 0.1  # 可選的組合都要求中位數 < 5%
+    assert (r.daily["cash"] / r.daily["nav"]).iloc[-1] > 0.1  # 可選的組合都要求中位數 < 5%
 
 
 def test_combination_list_is_explicit():

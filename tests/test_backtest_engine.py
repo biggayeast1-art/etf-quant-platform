@@ -67,21 +67,21 @@ SWITCH = {"2024-01-02": {"AAA": 1.0}, "2024-01-05": {"AAA": 0.5, "BBB": 0.5}}
 
 def test_hand_example_next_open():
     r = run_backtest(Scheduled(SWITCH), small_market(), cfg(dividends="cash"))
-    nav = r.daily["nav_usd"]
+    nav = r.daily["nav"]
     # d0：入金 300,000 / 30 = 10,000 美元，還沒成交
     assert nav.iloc[0] == pytest.approx(10_000)
     # d1 開盤 10 元買 1,000 股；收盤 10.5 → 10,500
     assert r.positions.loc[DATES[1], "AAA"] == pytest.approx(1000)
     assert nav.iloc[1] == pytest.approx(10_500)
     # d3 除息 0.5：1,000 × 0.5 = 500 進現金；收盤 1,000 × 12 + 500 = 12,500
-    assert r.dividends["gross_usd"].tolist() == pytest.approx([500])
+    assert r.dividends["gross"].tolist() == pytest.approx([500])
     assert nav.iloc[3] == pytest.approx(12_500)
     # d4 開盤（AAA 12、BBB 22）調成各半：成交前淨值 12,000 + 500 = 12,500，各 6,250
     aaa_shares = 6250 / 12
     bbb_shares = 6250 / 22
     assert r.positions.loc[DATES[4], "AAA"] == pytest.approx(aaa_shares)
     assert r.positions.loc[DATES[4], "BBB"] == pytest.approx(bbb_shares)
-    assert r.daily["cash_usd"].iloc[4] == pytest.approx(0, abs=1e-9)
+    assert r.daily["cash"].iloc[4] == pytest.approx(0, abs=1e-9)
     assert nav.iloc[4] == pytest.approx(aaa_shares * 12.5 + bbb_shares * 22)
     # 交易紀錄：d1 買 AAA、d4 先賣 AAA 再買 BBB
     assert r.trades[["ticker", "side"]].values.tolist() == [["AAA", "buy"], ["AAA", "sell"], ["BBB", "buy"]]
@@ -90,7 +90,7 @@ def test_hand_example_next_open():
 
 def test_hand_example_next_close():
     r = run_backtest(Scheduled(SWITCH), small_market(), cfg(dividends="cash", execution="next_close"))
-    nav = r.daily["nav_usd"]
+    nav = r.daily["nav"]
     shares = 10_000 / 10.5  # d1 收盤 10.5 買進
     assert nav.iloc[1] == pytest.approx(10_000)  # 收盤買、收盤估值 → 當天沒有損益
     div = shares * 0.5
@@ -105,8 +105,8 @@ def test_hand_example_next_close():
 def test_twd_nav_uses_same_day_fx():
     fx = [30.0, 31.0, 32.0, 31.5, 30.5]
     r = run_backtest(BuyAndHold("AAA"), small_market(fx_values=fx), cfg())
-    assert r.daily["nav_usd"].iloc[0] == pytest.approx(300_000 / 30)
-    assert (r.daily["nav_twd"] / r.daily["nav_usd"]).tolist() == pytest.approx(fx)
+    assert r.daily["nav"].iloc[0] == pytest.approx(300_000 / 30)
+    assert (r.daily["nav_twd"] / r.daily["nav"]).tolist() == pytest.approx(fx)
 
 
 def test_execution_fx_rule():
@@ -114,8 +114,8 @@ def test_execution_fx_rule():
     fx = [30.0, 31.0, 32.0, 31.5, 30.5]
     r_open = run_backtest(BuyAndHold("AAA"), small_market(fx_values=fx), cfg())
     r_close = run_backtest(BuyAndHold("AAA"), small_market(fx_values=fx), cfg(execution="next_close"))
-    assert r_open.trades["usd_twd"].iloc[0] == 30.0  # d1 開盤成交，用 d0 的匯率
-    assert r_close.trades["usd_twd"].iloc[0] == 31.0  # d1 收盤成交，用 d1 的匯率
+    assert r_open.trades["fx_twd"].iloc[0] == 30.0  # d1 開盤成交，用 d0 的匯率
+    assert r_close.trades["fx_twd"].iloc[0] == 31.0  # d1 收盤成交，用 d1 的匯率
 
 
 # ---------- 配息 ----------
@@ -123,9 +123,9 @@ def test_execution_fx_rule():
 def test_dividend_reinvested_next_day():
     r = run_backtest(BuyAndHold("AAA"), small_market(), cfg(dividends="reinvest"))
     # d3 配 500 進現金，d4 開盤 12 元買回 500 / 12 股
-    assert r.daily["cash_usd"].iloc[3] == pytest.approx(500)
+    assert r.daily["cash"].iloc[3] == pytest.approx(500)
     assert r.positions.loc[DATES[4], "AAA"] == pytest.approx(1000 + 500 / 12)
-    assert r.daily["cash_usd"].iloc[4] == pytest.approx(0, abs=1e-9)
+    assert r.daily["cash"].iloc[4] == pytest.approx(0, abs=1e-9)
     assert r.trades["reason"].tolist() == ["target", "reinvest"]
 
 
@@ -140,17 +140,17 @@ def test_sold_on_ex_date_still_gets_dividend():
     # d1 買進，d2 收盤決定出清 → d3（除息日）開盤賣出：t−1 收盤仍持有 1,000 股，照領
     r = run_backtest(Scheduled({"2024-01-02": {"AAA": 1.0}, "2024-01-04": {}}), small_market(), cfg())
     assert r.positions.loc[DATES[3]].sum() == 0
-    assert r.dividends["gross_usd"].tolist() == pytest.approx([500])
+    assert r.dividends["gross"].tolist() == pytest.approx([500])
     # 出清後不再買回：配息留在現金
     assert (r.trades["reason"] == "reinvest").sum() == 0
-    assert r.daily["cash_usd"].iloc[4] == pytest.approx(1000 * 11.5 + 500)
+    assert r.daily["cash"].iloc[4] == pytest.approx(1000 * 11.5 + 500)
 
 
 def test_min_trade_usd_accumulates_small_dividends():
-    r = run_backtest(BuyAndHold("AAA"), small_market(), cfg(min_trade_usd=1000))
+    r = run_backtest(BuyAndHold("AAA"), small_market(), cfg(min_trade=1000))
     # 500 < 1,000 門檻，不再投入，現金留著
     assert (r.trades["reason"] == "reinvest").sum() == 0
-    assert r.daily["cash_usd"].iloc[4] == pytest.approx(500)
+    assert r.daily["cash"].iloc[4] == pytest.approx(500)
 
 
 def test_strategy_target_overrides_reinvest():
@@ -174,7 +174,7 @@ def test_integer_shares_leave_cash():
     r = run_backtest(BuyAndHold("AAA"), small_market(aaa_kwargs={"opens": [10, 10.3, 11, 11.5, 12]}), cfg(fractional=False))
     # 10,000 / 10.3 = 970.87 → 買 970 股，剩 10,000 − 970 × 10.3 = 9 美元
     assert r.positions.loc[DATES[1], "AAA"] == 970
-    assert r.daily["cash_usd"].iloc[1] == pytest.approx(9)
+    assert r.daily["cash"].iloc[1] == pytest.approx(9)
     assert (r.positions.to_numpy() % 1 == 0).all()
 
 
@@ -185,14 +185,14 @@ def test_missing_price_carries_order_and_scales_buys():
     r = run_backtest(Scheduled(SWITCH), market, cfg(dividends="cash"))
     assert r.positions.loc[DATES[4], "AAA"] == pytest.approx(1000)
     assert r.positions.loc[DATES[4], "BBB"] == pytest.approx(500 / 22)
-    assert r.daily["cash_usd"].iloc[4] == pytest.approx(0, abs=1e-9)
+    assert r.daily["cash"].iloc[4] == pytest.approx(0, abs=1e-9)
 
 
 def test_missing_close_uses_last_close_then_errors():
     # 交易日曆是 AAA，所以讓 BBB 中途缺價（d2 沒有收盤價）
     market = small_market(bbb_kwargs={"closes": [20, 20, np.nan, 21.5, 22]})
     r = run_backtest(BuyAndHold("BBB"), market, cfg(max_missing_days=1))
-    assert r.daily["nav_usd"].iloc[2] == pytest.approx(500 * 20)  # d1 開盤 20 元買 500 股；d2 缺價，用 d1 收盤估值
+    assert r.daily["nav"].iloc[2] == pytest.approx(500 * 20)  # d1 開盤 20 元買 500 股；d2 缺價，用 d1 收盤估值
     with pytest.raises(ValueError, match="連續缺價"):
         run_backtest(BuyAndHold("BBB"), market, cfg(max_missing_days=0))
 
@@ -237,7 +237,7 @@ def relative_path(s: pd.Series) -> pd.Series:
 def test_reconcile_mode_matches_adj_close(execution):
     market, prices = random_market()
     r = run_backtest(BuyAndHold("AAA"), market, cfg(dividends="reconcile", execution=execution))
-    nav = r.daily["nav_usd"].iloc[1:]  # 第 1 天收盤起持有
+    nav = r.daily["nav"].iloc[1:]  # 第 1 天收盤起持有
     adj = prices["AAA"]["adj_close"].loc[nav.index]
     assert len(r.dividends) >= 4
     np.testing.assert_allclose(relative_path(nav), relative_path(adj), rtol=1e-9)
@@ -246,7 +246,7 @@ def test_reconcile_mode_matches_adj_close(execution):
 def test_default_mode_differs_from_adj_close_but_slightly():
     market, prices = random_market()
     r = run_backtest(BuyAndHold("AAA"), market, cfg())
-    nav = r.daily["nav_usd"].iloc[1:]
+    nav = r.daily["nav"].iloc[1:]
     adj = prices["AAA"]["adj_close"].loc[nav.index]
     gap = abs(relative_path(nav).iloc[-1] - relative_path(adj).iloc[-1])
     assert 0 < gap < 0.01  # 次日開盤才再投入 → 有差，但很小
@@ -281,13 +281,13 @@ def test_invariants(execution, dividends, fractional):
     market, _ = random_market()
     r = run_backtest(Momentum3(), market, cfg(execution=execution, dividends=dividends, fractional=fractional))
     assert len(r.trades) > 20
-    assert (r.daily["cash_usd"] >= 0).all()
+    assert (r.daily["cash"] >= 0).all()
     assert (r.positions.to_numpy() >= 0).all()
     # 淨值 = 現金 + 持股市值（用收盤價重新算一次）
     closes = pd.DataFrame({t: market.frames[t]["close"] for t in r.positions.columns}).loc[r.positions.index]
     holdings = (r.positions * closes).sum(axis=1)
-    np.testing.assert_allclose(r.daily["holdings_usd"], holdings, rtol=1e-12)
-    np.testing.assert_allclose(r.daily["nav_usd"], r.daily["cash_usd"] + holdings, rtol=1e-12)
+    np.testing.assert_allclose(r.daily["holdings"], holdings, rtol=1e-12)
+    np.testing.assert_allclose(r.daily["nav"], r.daily["cash"] + holdings, rtol=1e-12)
     # 股數的變化完全由交易紀錄解釋
     signed = r.trades.assign(s=np.where(r.trades["side"] == "buy", 1, -1) * r.trades["shares"])
     traded = signed.pivot_table(index="date", columns="ticker", values="s", aggfunc="sum")
@@ -323,7 +323,7 @@ def test_future_prices_do_not_change_past_decisions():
     # 第 k 天收盤做出的「決定」（買哪一檔）也相同
     next_day = prices["AAA"].index[k + 1]
     assert a.trades[a.trades["date"] == next_day]["ticker"].tolist() == b.trades[b.trades["date"] == next_day]["ticker"].tolist()
-    assert not a.daily["nav_usd"].equals(b.daily["nav_usd"])  # 擾動確實有生效
+    assert not a.daily["nav"].equals(b.daily["nav"])  # 擾動確實有生效
 
 
 def test_reconcile_report_on_synthetic_data():
@@ -354,7 +354,7 @@ def test_stuck_order_does_not_block_reinvest():
     assert "BBB" not in r.positions.columns
     reinvest = r.trades[r.trades["reason"] == "reinvest"]
     assert reinvest["date"].tolist() == [DATES[4]]
-    assert reinvest["value_usd"].iloc[0] == pytest.approx(900 * 0.5)  # 900 股 × 0.5
+    assert reinvest["value"].iloc[0] == pytest.approx(900 * 0.5)  # 900 股 × 0.5
 
 
 def test_results_bit_identical_across_hash_seeds():
@@ -376,7 +376,7 @@ def test_results_bit_identical_across_hash_seeds():
         "                 (Rebalance({'AAA': 0.4, 'BBB': 0.3, 'CCC': 0.3}, band=0.03, cash_flow=True),\n"
         "                  dict(initial_capital_twd=0.0, monthly_contribution_twd=30000.0))]:\n"
         "    r = run_backtest(s, m, BacktestConfig(**extra))\n"
-        "    out.append(r.daily['nav_usd'].to_numpy().tobytes().hex())\n"
+        "    out.append(r.daily['nav'].to_numpy().tobytes().hex())\n"
         "print('|'.join(out))\n"
     )
     root = Path(__file__).resolve().parents[1]
