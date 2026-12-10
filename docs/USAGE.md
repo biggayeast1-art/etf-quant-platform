@@ -38,7 +38,7 @@ python -m venv .venv
 | 檢查某版本的研究結論是否都還成立 | `.venv\Scripts\python -m src.research.claims v3`（不寫版本＝目前網頁用的版本） |
 | 網頁改用某版本（findings.md 不能是草稿、結論檢查要全部通過） | `.venv\Scripts\python -m src.research.snapshot use v3` |
 | 下載 00646 每日淨值與市價（元大投信官網，存到 data/nav/） | `.venv\Scripts\python -m src.data.nav` |
-| 投資途徑比較：複委託 VOO／台股 00646／IBKR CSPX，單筆與定期定額、敏感度情境、00646 差距拆解（結果存到 data/reports/routes_*.csv） | `.venv\Scripts\python -m src.routes.report`（第一次會自動下載 00646、CSPX 價格） |
+| 投資途徑比較：複委託 VOO／台股 00646／IBKR CSPX，單筆與定期定額、敏感度情境、途徑 3 每月／每季／每年匯款、00646 差距拆解（結果存到 data/reports/routes_*.csv） | `.venv\Scripts\python -m src.routes.report`（第一次會自動下載 00646、CSPX 價格） |
 | 跑測試 | `.venv\Scripts\python -m pytest` |
 
 指令開頭的 `.venv\Scripts\python` 代表「用專案虛擬環境裡的 Python」，不需要先啟動虛擬環境。

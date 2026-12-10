@@ -14,7 +14,9 @@ import pandas as pd
 
 from src.data.fx import get_fx
 from src.data.nav import get_nav
-from src.routes.compare import END, MODES, START, compare_routes, default_routes, scenario_table
+from src.routes.compare import (
+    END, END_ALT, MODES, START, compare_routes, default_routes, scenario_table, transfer_table,
+)
 from src.routes.data import load_route_prices
 from src.routes.nav_gap import decompose, premium_sensitivity
 
@@ -44,6 +46,17 @@ def main() -> None:
         cols = ["期末變現（新台幣）", "年化報酬（TWR）", "XIRR（變現後）", "最大回撤（月底）"]
         print(table.set_index("途徑")[cols].to_string(float_format=lambda v: f"{v:,.4f}"))
         print(scen[["途徑 3 − 途徑 1（pp）", "途徑 3 − 途徑 2（pp）"]].round(2).to_string(), "\n")
+
+    print("== 定期定額：途徑 3 每月存新台幣、每月／每季／每年匯一次（與途徑 1、2 並列）==")
+    print("投資人每月第一個交易日付 NT$1 萬（XIRR 的現金流）；匯款日才進券商帳戶，每次扣一次匯款費。")
+    print("待匯現金預設不計利息；「年利率 1%」只是示意，不代表特定銀行的利率。")
+    for end, note in ((END, "主要結果"), (END_ALT, "結束日敏感度：每季、每年剛匯完，沒有殘留")):
+        t = transfer_table(prices, fx, START, end)
+        t.to_csv(OUT_DIR / f"routes_transfer_{end}.csv", encoding="utf-8-sig")
+        show = t.set_index("途徑")[["匯款次數", "期末待匯現金（新台幣）", "匯款費合計（新台幣）", "XIRR（變現後）",
+                                     "年化報酬（TWR）"]]
+        print(f"-- 結束日 {end}（{note}；每條途徑付款 {int(t['付款次數'].iloc[0])} 次）--")
+        print(show.to_string(float_format=lambda v: f"{v:,.4f}"), "\n")
 
     nav = get_nav()
     d = decompose(nav, prices["CSPX.L"]["close"], prices["VOO"], fx, START, END)

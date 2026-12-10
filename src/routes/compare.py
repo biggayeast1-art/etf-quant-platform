@@ -9,6 +9,8 @@
     - 基金層級的稅（00646、CSPX 收到美國股息時被扣的稅）已經反映在價格裡，投資人層級不可再扣一次；
       只有途徑 1（直接持有美國 ETF）在投資人層級預扣股息稅。
     - 敏感度：成本高低、預扣稅 30/15/10%、英國印花稅、IBKR 與複委託、匯款費、起始日與結束日 ±1 個交易日。
+    - 途徑 3 定期定額的匯款頻率（transfer_table）：每月存新台幣、每月／每季／每年匯一次，報酬用投資人層級
+      （src/routes/investor.py：XIRR 用每月付款、待匯現金算在財富裡）。
 
 重要：00646 和 CSPX 的差距在拆解成「淨值報酬」與「溢折價」之前，不可寫成途徑 2 的年化成本（見 nav_gap.py）。
 """
@@ -25,9 +27,14 @@ from src.backtest.engine import run_backtest
 from src.backtest.market import MarketData
 from src.backtest.result import BacktestResult
 from src.backtest.strategy import BuyAndHold, DollarCostAveraging
+from src.routes.investor import InvestorView, investor_view
 
 START = "2015-12-14"  # 00646 掛牌首日 = 三條途徑都有可靠資料的第一天（src/routes/data.py）
 END = "2026-11-27"  # 固定結束日，資料更新也不會讓結果漂移；選週五，±1 個交易日都還在 11 月（定期定額次數不變）
+END_ALT = "2025-12-31"  # 結束日敏感度：每季、每年匯款剛匯完，沒有殘留的待匯現金（各途徑 120 次付款）
+TRANSFER_FREQUENCIES = {1: "每月匯款", 3: "每季匯款", 12: "每年匯款"}
+TRANSFER_FEES = (0.0, 800.0, 1500.0)
+PENDING_RATE_ALT = 0.01  # 待匯現金年利率敏感度：只是示意，不代表特定銀行的利率
 LUMP_SUM_TWD = 1_000_000.0
 MONTHLY_TWD = 10_000.0
 MODES = {"lump": "單筆投入 NT$100 萬", "dca": "定期定額每月 NT$1 萬"}
@@ -42,6 +49,7 @@ class Route:
     costs: dict = field(default_factory=dict, hash=False, compare=False)  # BacktestConfig 的成本與帳戶欄位
     start_shift: int = 0  # 起始日往後移幾個（自己日曆的）交易日；負數往前
     end_shift: int = 0
+    pending_rate: float = 0.0  # 待匯現金年利率（只在每季／每年匯款時有作用；預設 0，保守）
 
 
 # ---------- 預設參數（3-2 確認，來源見 docs/ROUTES_VERIFICATION.md） ----------
@@ -163,26 +171,29 @@ def run_route(route: Route, mode: str, prices: dict[str, pd.DataFrame], fx: pd.S
     return run_backtest(strategy, market, cfg)
 
 
-def check_same_cash_flows(results: dict[str, BacktestResult]) -> None:
-    """三條途徑投入的新台幣：次數與總額必須相同（日期可以差幾天，因為各市場的月初不同）。"""
-    counts = {k: len(r.deposits) for k, r in results.items()}
-    totals = {k: r.total_invested_twd for k, r in results.items()}
+def check_same_cash_flows(views: dict[str, InvestorView]) -> None:
+    """各途徑「投資人付出」的新台幣：次數與總額必須相同（日期可以差幾天，因為各市場的月初不同）。
+    比的是付款、不是匯款入帳：每季、每年匯款的入帳次數本來就比較少。"""
+    counts = {k: len(v.flows) for k, v in views.items()}
+    totals = {k: float(v.flows.sum()) for k, v in views.items()}
     if len(set(counts.values())) != 1 or len(set(totals.values())) != 1:
         raise AssertionError(f"各途徑的現金流不同：次數 {counts}，總額 {totals}")
 
 
-def month_end_units(result: BacktestResult) -> pd.Series:
-    """新台幣單位淨值（TWR）的月底值：三個市場的交易日不同，風險指標一律用月資料比較。"""
-    units = result.unit_values("TWD")
+def month_end_units(view: InvestorView) -> pd.Series:
+    """投資人層級新台幣單位淨值（TWR）的月底值：三個市場的交易日不同，風險指標一律用月資料比較。"""
+    units = view.unit_values()
     return units.groupby(units.index.to_period("M")).last()
 
 
-def summarize(route: Route, result: BacktestResult) -> dict:
-    m = result.metrics("TWD")
-    monthly = month_end_units(result)
+def summarize(route: Route, result: BacktestResult, view: InvestorView | None = None) -> dict:
+    """報酬、風險一律用投資人層級（每月匯款、單筆投入時與帳戶層級完全相同）。"""
+    view = view or investor_view(result, route.pending_rate)
+    m = view.metrics()
+    monthly = month_end_units(view)
     rets = monthly.pct_change().dropna()
     dd = monthly / monthly.cummax() - 1
-    invested = result.total_invested_twd
+    invested = float(view.flows.sum())
     costs = result.cost_summary()
     book = float(result.nav("TWD").iloc[-1])
     liquidated = result.liquidation_value("TWD")
@@ -193,12 +204,15 @@ def summarize(route: Route, result: BacktestResult) -> dict:
         "代號": route.ticker,
         "起始日": result.daily.index[0].date(),
         "結束日": result.daily.index[-1].date(),
-        "入金次數": len(result.deposits),
+        "付款次數": len(view.flows),
+        "匯款次數": len(result.deposits),
         "投入（新台幣）": invested,
-        "期末帳面（新台幣）": book,
-        "期末變現（新台幣）": liquidated,
+        "期末帳面（新台幣）": book + float(view.pending.iloc[-1]),
+        "期末變現（新台幣）": view.liquidation,
+        "期末待匯現金（新台幣）": float(view.pending.iloc[-1]),
+        "待匯現金利息（新台幣）": view.interest,
         "年化報酬（TWR）": m["twr_annualized"],
-        "XIRR（變現後）": result.xirr("TWD", liquidate=True),
+        "XIRR（變現後）": view.xirr(),
         "年化波動（月）": float(rets.std() * np.sqrt(12)),
         "最大回撤（月底）": float(dd.min()),
         "成本合計（新台幣）": float(sum(costs.values())),
@@ -209,8 +223,10 @@ def summarize(route: Route, result: BacktestResult) -> dict:
 def compare_routes(routes: list[Route], mode: str, prices: dict[str, pd.DataFrame], fx: pd.Series,
                    start: str = START, end: str = END) -> tuple[pd.DataFrame, dict[str, BacktestResult]]:
     results = {r.key: run_route(r, mode, prices, fx, start, end) for r in routes}
-    check_same_cash_flows(results)
-    table = pd.DataFrame([summarize(r, results[r.key]) for r in routes]).set_index(pd.Index([r.key for r in routes]))
+    views = {r.key: investor_view(results[r.key], r.pending_rate) for r in routes}
+    check_same_cash_flows(views)
+    rows = [summarize(r, results[r.key], views[r.key]) for r in routes]
+    table = pd.DataFrame(rows).set_index(pd.Index([r.key for r in routes]))
     return table, results
 
 
@@ -228,3 +244,33 @@ def scenario_table(prices: dict[str, pd.DataFrame], fx: pd.Series, mode: str,
         row["途徑 3 − 途徑 2（pp）"] = (row["route3 XIRR"] - row["route2 XIRR"]) * 100
         rows.append(row)
     return pd.DataFrame(rows).set_index("情境")
+
+
+# ---------- 途徑 3 定期定額：每月存新台幣、每月／每季／每年匯一次 ----------
+def transfer_routes() -> list[Route]:
+    """途徑 1、2 的定期定額（預設），加上途徑 3 的匯款頻率 × 匯款費，以及待匯現金年利率 1% 的示意情境。"""
+    base = {r.key: r for r in default_routes()}
+    routes = [base["route1"], base["route2"]]
+    for k, freq in TRANSFER_FREQUENCIES.items():
+        for fee in TRANSFER_FEES:
+            routes.append(replace(
+                base["route3"], key=f"route3_k{k}_fee{fee:.0f}", label=f"途徑 3：{freq}、匯款費 NT${fee:,.0f}",
+                costs={**base["route3"].costs, "contribution_interval": k, "deposit_fee_twd": fee},
+            ))
+    for k in (3, 12):
+        routes.append(replace(
+            base["route3"], key=f"route3_k{k}_fee800_rate1", pending_rate=PENDING_RATE_ALT,
+            label=f"途徑 3：{TRANSFER_FREQUENCIES[k]}、匯款費 NT$800、待匯現金年利率 1%（示意）",
+            costs={**base["route3"].costs, "contribution_interval": k, "deposit_fee_twd": 800.0},
+        ))
+    return routes
+
+
+def transfer_table(prices: dict[str, pd.DataFrame], fx: pd.Series, start: str = START, end: str = END) -> pd.DataFrame:
+    """定期定額每月 NT$1 萬：途徑 1、2 與途徑 3 各種匯款頻率並列。所有途徑的付款次數與總額相同（已檢查）。"""
+    table, _ = compare_routes(transfer_routes(), "dca", prices, fx, start, end)
+    cols = ["途徑", "付款次數", "匯款次數", "投入（新台幣）", "期末變現（新台幣）", "期末待匯現金（新台幣）",
+            "待匯現金利息（新台幣）", "XIRR（變現後）", "年化報酬（TWR）", "成本：deposit_fee_twd"]
+    out = table.reindex(columns=cols).rename(columns={"成本：deposit_fee_twd": "匯款費合計（新台幣）"})
+    out["匯款費合計（新台幣）"] = out["匯款費合計（新台幣）"].fillna(0.0)
+    return out

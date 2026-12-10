@@ -54,7 +54,7 @@ import pandas as pd
 from src.backtest.config import BacktestConfig, CommissionSchedule
 from src.backtest.market import MarketData, MarketView, last_valid
 from src.backtest.portfolio import Portfolio
-from src.backtest.result import DEPOSIT_COLUMNS, DIVIDEND_COLUMNS, TRADE_COLUMNS, BacktestResult
+from src.backtest.result import DEPOSIT_COLUMNS, DIVIDEND_COLUMNS, PAYMENT_COLUMNS, TRADE_COLUMNS, BacktestResult
 from src.backtest.strategy import CashBuy, KeepTargets, Strategy
 
 EPS = 1e-9
@@ -71,7 +71,8 @@ class _Engine:
         self.pending_cash_buy: tuple[dict[str, float], bool] | None = None  # (權重, to_target)
         self.pending_fresh = False  # 待執行的單是策略剛發出的（True），還是缺價保留下來的舊單（False）
         self.min_trade_dca = config.min_trade_for(config.dca_commission)
-        self.contribution_days: set[int] = set()
+        self.contribution_days: set[int] = set()  # 匯進帳戶的日子（contribution_interval = 1 時就是每月付款日）
+        self.payment_log: list[dict] = []
         self._flow_today: tuple[float, float] | None = None  # (入金前一刻的美元價值, 入金用的中間匯率)
         self.pending_reinvest: dict[str, float] = {}
         self.min_trade = config.min_trade_for(config.commission)
@@ -412,7 +413,7 @@ class _Engine:
         tomorrow = (i + 1) in self.contribution_days
         expected = 0.0
         if tomorrow:  # 估計值：用今天已知的匯率（實際入金用成交當下的匯率）
-            net_twd = self.cfg.monthly_contribution_twd - self.cfg.deposit_fee_twd
+            net_twd = self._transfer_amount() - self.cfg.deposit_fee_twd
             expected = net_twd / (self._fx_known(i) * (1 + self.cfg.fx_spread_buy))
         view = MarketView(
             self.m, i, start_index, contribution_tomorrow=tomorrow,
@@ -469,14 +470,29 @@ class _Engine:
             }
         )
 
+    def _transfer_amount(self) -> float:
+        """一次匯款的新台幣（含匯款費）= 累積的 k 次每月付款。"""
+        return self.cfg.monthly_contribution_twd * self.cfg.contribution_interval
+
     # ---------- 主迴圈 ----------
     def run(self) -> BacktestResult:
         i0, i1 = self.m.index_range(self.cfg.start, self.cfg.end)
         if self.cfg.monthly_contribution_twd > 0:
             months = self.m.dates.to_period("M")
-            self.contribution_days = {i for i in range(i0 + 1, i1 + 1) if months[i] != months[i - 1]}
             # 資料第一天無法判斷是不是月初（之前沒有交易日可比），保守視為不是
             starts_month = i0 > 0 and months[i0] != months[i0 - 1]
+            payment_days = ([i0] if starts_month else []) + [
+                i for i in range(i0 + 1, i1 + 1) if months[i] != months[i - 1]
+            ]
+            # 先存後匯：第 k、2k、… 次付款當天，把累積的 k 筆一起匯出（不能匯還沒存到的錢）
+            k = self.cfg.contribution_interval
+            transfer_days = {d for n, d in enumerate(payment_days) if (n + 1) % k == 0}
+            self.contribution_days = {d for d in transfer_days if d != i0}
+            starts_month = starts_month and i0 in transfer_days
+            self.payment_log = [
+                {"date": self.m.dates[d], "amount_twd": self.cfg.monthly_contribution_twd, "transferred": d in transfer_days}
+                for d in payment_days
+            ]
         else:
             starts_month = False
 
@@ -484,7 +500,7 @@ class _Engine:
         if self.cfg.initial_capital_twd > 0:
             self._deposit(i0, self.cfg.initial_capital_twd, self._fx_known(i0), 0.0)
         if starts_month:  # 起始日就是月初：這個月的定期定額在第 0 天收盤入帳
-            self._deposit(i0, self.cfg.monthly_contribution_twd, self._fx_known(i0), 0.0)
+            self._deposit(i0, self._transfer_amount(), self._fx_known(i0), 0.0)
         self._record_day(i0)
         self._ask_strategy(i0, i0)
 
@@ -492,7 +508,7 @@ class _Engine:
             new_reinvest = self._process_dividends(i)
             if i in self.contribution_days:  # 入金在成交之前，當天就能買
                 fx = self._fx_exec(i)
-                self._deposit(i, self.cfg.monthly_contribution_twd, fx, self._value_at_execution(i))
+                self._deposit(i, self._transfer_amount(), fx, self._value_at_execution(i))
             fresh = self.pending_fresh
             if fresh and (self.pending_targets is not None or self.pending_cash_buy is not None):
                 # 策略「新」指令優先：目標權重的分母、現金買進的預算都已含配息現金
@@ -523,8 +539,12 @@ class _Engine:
         dividends = _log_frame(self.dividend_log, DIVIDEND_COLUMNS)
         deposits = _log_frame(self.deposits, DEPOSIT_COLUMNS)
         final_prices = {t: self._mark_price(t, i1) for t in self.pf.held()}
+        payments = pd.DataFrame(self.payment_log, columns=PAYMENT_COLUMNS)
+        payments["date"] = pd.to_datetime(payments["date"])
+        payments["amount_twd"] = payments["amount_twd"].astype(float)
+        payments["transferred"] = payments["transferred"].astype(bool)
         return BacktestResult(
-            self.strategy.name, self.cfg, daily, positions, trades, dividends, deposits, final_prices
+            self.strategy.name, self.cfg, daily, positions, trades, dividends, deposits, final_prices, payments
         )
 
 

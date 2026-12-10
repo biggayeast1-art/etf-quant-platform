@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from src.backtest.config import ZERO_COSTS
+from src.routes.investor import investor_view
 from src.routes.compare import (
     ROUTE1_COSTS, ROUTE2_COSTS, ROUTE3_IBKR, Route, check_same_cash_flows, compare_routes, default_routes,
     route_config, run_route, scenarios, shifted,
@@ -54,7 +55,7 @@ def test_all_routes_execute_at_next_close():
 @pytest.mark.parametrize("mode", ["lump", "dca"])
 def test_same_cash_flows_across_calendars(mode):
     table, results = compare_routes(default_routes(), mode, synthetic_prices(), synthetic_fx(), START, END)
-    counts = table["入金次數"].tolist()
+    counts = table["付款次數"].tolist()
     assert len(set(counts)) == 1
     assert len(set(table["投入（新台幣）"])) == 1
     if mode == "dca":
@@ -66,9 +67,10 @@ def test_same_cash_flows_across_calendars(mode):
 
 def test_check_same_cash_flows_rejects_mismatch():
     _, results = compare_routes(default_routes(), "dca", synthetic_prices(), synthetic_fx(), START, END)
-    results["route2"].deposits = results["route2"].deposits.iloc[:-1]
+    views = {k: investor_view(r) for k, r in results.items()}
+    views["route2"].flows = views["route2"].flows.iloc[:-1]
     with pytest.raises(AssertionError, match="現金流不同"):
-        check_same_cash_flows(results)
+        check_same_cash_flows(views)
 
 
 @pytest.mark.parametrize("key", ["route1", "route2", "route3"])
@@ -143,3 +145,23 @@ def test_usd_routes_valued_at_same_fx_and_exit_costs_counted():
         assert table.loc[key, "成本：exit_twd"] == pytest.approx(exit_cost)
         listed = [c for c in table.columns if c.startswith("成本：")]
         assert table.loc[key, "成本合計（新台幣）"] == pytest.approx(table.loc[key, listed].fillna(0).sum())
+
+
+def test_transfer_table_same_payments_and_fee_totals():
+    """每月／每季／每年匯款與途徑 1、2 並列：投資人付款次數與總額全部相同；匯款費合計 = 匯款次數 × 匯款費。
+    合成期間只有 3 次付款：每年匯款期末還沒匯過，錢全部是待匯現金。"""
+    from src.routes.compare import transfer_table
+
+    t = transfer_table(synthetic_prices(), synthetic_fx(), START, END)
+    assert t["付款次數"].nunique() == 1 and t["投入（新台幣）"].nunique() == 1
+    assert t.loc["route3_k1_fee800", "匯款次數"] == 3
+    assert t.loc["route3_k3_fee800", "匯款次數"] == 1
+    assert t.loc["route3_k12_fee800", "匯款次數"] == 0
+    assert t.loc["route3_k12_fee800", "期末待匯現金（新台幣）"] == 30_000
+    assert t.loc["route3_k12_fee800", "XIRR（變現後）"] == pytest.approx(0.0, abs=1e-9)  # 錢沒動、沒利息
+    for key, row in t.iterrows():
+        if key.startswith("route3"):
+            fee = float(key.split("fee")[1].split("_")[0])
+            assert row["匯款費合計（新台幣）"] == pytest.approx(row["匯款次數"] * fee)
+    assert t.loc["route3_k3_fee800_rate1", "待匯現金利息（新台幣）"] > 0
+    assert t.loc["route3_k3_fee0", "XIRR（變現後）"] > t.loc["route3_k3_fee800", "XIRR（變現後）"]

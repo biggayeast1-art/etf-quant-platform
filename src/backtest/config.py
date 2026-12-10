@@ -79,6 +79,9 @@ class BacktestConfig:
     # ---- 現金流（屬於帳戶，不屬於策略：策略與基準共用同一份設定，現金流在結構上保證相同）----
     initial_capital_twd: float = 1_000_000.0  # 第 0 天入金
     monthly_contribution_twd: float = 0.0  # 每月第一個交易日入金；定期定額模式見 DCA_DEFAULTS
+    # 每幾次「每月付款」才匯進帳戶一次（3-2：海外券商每季 = 3、每年 = 12）。投資人仍每月付款，
+    # 還沒匯出的新台幣留在帳戶外（src/routes/investor.py 處理）；匯款金額 = k × 每月金額，每次扣一次 deposit_fee_twd。
+    contribution_interval: int = 1
 
     execution: str = "next_open"  # t 日收盤決定，t+1 日開盤（或收盤）成交
     # 帳戶幣別（3-2）：USD = 入金時新台幣換美元；TWD = 台股帳戶，入金不換匯（換匯價差必須是 0）
@@ -121,6 +124,8 @@ class BacktestConfig:
             raise ValueError("sell_tax_rate、buy_tax_rate 必須在 0～1 之間")
         if self.deposit_fee_twd < 0:
             raise ValueError("deposit_fee_twd 不可為負")
+        if not isinstance(self.contribution_interval, int) or self.contribution_interval < 1:
+            raise ValueError("contribution_interval 必須是 >= 1 的整數")
         if self.dividends not in DIVIDEND_MODES:
             raise ValueError(f"dividends 必須是 {DIVIDEND_MODES} 之一，收到 {self.dividends!r}")
         if self.initial_capital_twd < 0 or self.monthly_contribution_twd < 0:

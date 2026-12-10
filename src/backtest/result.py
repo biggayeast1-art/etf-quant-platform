@@ -26,6 +26,7 @@ DIVIDEND_COLUMNS = [
     "date", "ticker", "shares_held", "per_share", "gross", "tax", "net",
     "tax_rate", "fx_twd", "reinvested_shares",
 ]
+PAYMENT_COLUMNS = ["date", "amount_twd", "transferred"]  # 投資人每月付款（transferred：當天是否匯進帳戶）
 DEPOSIT_COLUMNS = ["date", "amount_twd", "fx_twd", "rate_used", "amount_acct", "fx_cost_twd", "deposit_fee_twd"]
 CURRENCY_COLUMNS = {"USD": ("nav", "amount_acct"), "TWD": ("nav_twd", "amount_twd")}
 
@@ -40,6 +41,8 @@ class BacktestResult:
     dividends: pd.DataFrame  # DIVIDEND_COLUMNS
     deposits: pd.DataFrame  # DEPOSIT_COLUMNS
     final_prices: dict[str, float] = field(default_factory=dict)  # 最後一天的收盤估值價（變現用）
+    # 投資人每月付款的日期與金額（定期定額才有）。contribution_interval = 1 時每一筆都當天匯入，和 deposits 相同
+    payments: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=PAYMENT_COLUMNS))
 
     # ---------- 基本 ----------
     def _columns(self, currency: str) -> tuple[str, str]:
