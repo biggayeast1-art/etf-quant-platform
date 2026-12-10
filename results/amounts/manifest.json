@@ -1,0 +1,62 @@
+{
+  "created": "2026-12-11T02:17:55",
+  "git_commit": "b7d1bc3",
+  "dirty": false,
+  "start": "2015-12-14",
+  "end": "2026-11-27",
+  "years": 10.954140999315538,
+  "fx_mean": 30.65318597004019,
+  "period_dividend_yield": 0.014794666065166273,
+  "adv_theory": 0.001819199909774941,
+  "adv_realized": 0.0017415840289516941,
+  "monthly_amounts": [
+    10000.0,
+    20000.0,
+    30000.0,
+    50000.0,
+    100000.0,
+    200000.0
+  ],
+  "lump_amounts": [
+    300000.0,
+    1000000.0,
+    3000000.0,
+    10000000.0
+  ],
+  "intervals": [
+    1,
+    2,
+    3,
+    6,
+    12
+  ],
+  "fees": [
+    0.0,
+    800.0,
+    1500.0
+  ],
+  "route1_taxes": [
+    0.3,
+    0.15
+  ],
+  "dividend_yields": [
+    0.01,
+    0.015,
+    0.02
+  ],
+  "horizons": [
+    5,
+    10,
+    20
+  ],
+  "default_fee": 800.0,
+  "default_tax": 0.3,
+  "files": [
+    "routes_amounts_grid.csv",
+    "routes_amounts_tax30.csv",
+    "routes_amounts_tax15.csv",
+    "routes_amounts_formula_check.csv",
+    "routes_amounts_breakeven.csv",
+    "routes_amounts_horizon.csv"
+  ]
+}

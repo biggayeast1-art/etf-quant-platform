@@ -1,0 +1,27 @@
+{
+  "created": "2026-12-11T02:17:17",
+  "git_commit": "b7d1bc3",
+  "dirty": false,
+  "start": "2015-12-14",
+  "end": "2026-11-27",
+  "end_alt": "2025-12-31",
+  "tickers": [
+    "VOO",
+    "SPY",
+    "00646.TW",
+    "CSPX.L"
+  ],
+  "files": [
+    "routes_base_lump.csv",
+    "routes_base_dca.csv",
+    "routes_scenarios_lump.csv",
+    "routes_scenarios_dca.csv",
+    "routes_transfer_2026-11-27.csv",
+    "routes_transfer_2025-12-31.csv",
+    "routes_nav_gap.csv",
+    "routes_nav_gap_sensitivity.csv",
+    "routes_nav_gap_yearly.csv",
+    "routes_proxy_check.csv",
+    "routes_proxy_backtest.csv"
+  ]
+}
