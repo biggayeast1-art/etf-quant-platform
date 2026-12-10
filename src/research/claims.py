@@ -54,6 +54,11 @@ def _pct(x: float, digits: int = 1, signed: bool = False) -> str:
     return f"{x:{'+' if signed and x != 0 else ''}.{digits}%}"
 
 
+def _pp(lo: float, hi: float, signed: bool = False) -> str:
+    """兩個比率相減的差距（例如回撤差）用「個百分點」表示，不用 %，避免和相對變化混淆。"""
+    return f"{_num(lo * 100, 1 if not signed else 2, signed)}～{_num(hi * 100, 1 if not signed else 2, signed)} 個百分點"
+
+
 def _num(x: float, digits: int = 2, signed: bool = False) -> str:
     x = round(float(x), digits) + 0.0
     return f"{x:{'+' if signed and x != 0 else ''}.{digits}f}"
@@ -91,7 +96,7 @@ def momentum_costs_more(s: Snapshot) -> tuple[bool, str]:
     wide = r.pivot_table(index=["成本", "起點"], columns="策略", values="累計成本")
     ratio = (wide["動能 12-1 前 3"] / wide["9 檔等權重"]).min()
     ok = turnover >= 1.5 and ratio >= 1.5
-    return bool(ok), (f"動能換手率最低 {_pct(turnover, 0)}（72 組參數網格，以及 {_cases(r)}）；"
+    return bool(ok), (f"動能換手率最低 {_pct(turnover, 0)}（網格：72 組參數 × {grid['成本'].nunique()} 種成本情境；滾動起點：{_cases(r)}）；"
                       f"動能累計成本 ÷ 等權重：最低 {ratio:.1f} 倍（{_cases(r)}）")
 
 
@@ -104,9 +109,9 @@ def absolute_momentum_slow_bear_only(s: Snapshot) -> tuple[bool, str]:
     ok = (with08 > 0.05).all() and (without08.abs() <= 0.01).all()
     n08 = has08.groupby(level="起點").first()
     return bool(ok), (f"含 2008 的 {int(n08.sum())} 個起點 × {r['成本'].nunique()} 種成本情境：最大回撤改善 "
-                      f"{_pct(with08.min())}～{_pct(with08.max())}；"
+                      f"{_pp(with08.min(), with08.max())}；"
                       f"其餘 {int((~n08).sum())} 個起點 × {r['成本'].nunique()} 種成本情境：差距 "
-                      f"{_pct(without08.min(), 2, True)}～{_pct(without08.max(), 2, True)}")
+                      f"{_pp(without08.min(), without08.max(), True)}")
 
 
 def rebalancing_method_matters_little(s: Snapshot) -> tuple[bool, str]:
@@ -180,7 +185,7 @@ def twd_drawdown_usually_shallower(s: Snapshot) -> tuple[bool, str]:
     ok = shallower >= len(x) - 2 and shallower < len(x) and (material_years <= 2009).all()
     return bool(ok), (f"SPY 新台幣回撤較淺的起點：{shallower} 個（共 {len(x)} 個起點，主流成本）；"
                       f"差距超過 1 個百分點的起點：{_join(material_years.tolist(), ' 年')}；"
-                      f"差距 {_pct(diff.min(), 2, True)}～{_pct(diff.max(), 2, True)}")
+                      f"新台幣 − 美元的差距 {_pp(diff.min(), diff.max(), True)}（正數 = 新台幣較淺）")
 
 
 def depends_on_gld(s: Snapshot) -> tuple[bool, str]:

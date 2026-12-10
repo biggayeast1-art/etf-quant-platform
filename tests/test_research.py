@@ -146,6 +146,7 @@ def test_counts_name_their_units():
     assert "3 個起點（2006、2007、2008 年）× 2 種成本情境" in details["momentum-vs-equal"]
     assert "3 個策略 × 11 個起點 × 2 種成本情境" in details["tax"]
     assert "3 個起點 × 2 種成本情境" in details["abs-momentum"]
+    assert "網格：72 組參數 × 2 種成本情境" in details["momentum-cost"]
 
 
 def test_one_minute_summary_has_no_jargon():
@@ -163,3 +164,30 @@ def test_one_minute_summary_has_no_jargon():
 def test_current_version_built_from_clean_commit():
     m = load().manifest
     assert m.get("git_dirty") is False and "未提交" not in m["git_commit"]
+
+
+def test_one_minute_summary_numbers_match_current_version():
+    """摘要裡的數字不在 claims 的條件中，改由這裡從版本資料重算：新版本沿用舊文字時，數字變了會失敗。"""
+    from src.research.claims import PASSIVE
+    from src.web.research import one_minute_summary
+
+    snap = load()
+    summary = one_minute_summary(snap.findings())
+    r = snap.table("robustness_rolling.csv")
+    x = r[r["策略"].isin(PASSIVE)]
+    tax, other = x["預扣稅占比"], 1 - x["預扣稅占比"]
+    assert f"{tax.min():.0%}".rstrip("%") + "～" + f"{tax.max():.0%}" in summary
+    assert f"{other.min():.0%}".rstrip("%") + "～" + f"{other.max():.0%}" in summary
+    g = snap.table("robustness_grid.csv", index_col=0)
+    ranks = sorted(int(v.loc[v["樣本內排名"] == 1, "樣本外排名"].iloc[0]) for _, v in g.groupby("成本"))
+    assert f"72 組中的第 {ranks[0]}～{ranks[-1]} 名" in summary
+    spy = r[(r["策略"] == "SPY 買進持有") & (r["成本"] == "mainstream")]
+    shallower = int((spy["最大回撤（新台幣）"] > spy["最大回撤"]).sum())
+    assert f"{len(spy)} 個起點中有 {shallower} 個" in summary
+
+
+def test_drawdown_gaps_are_in_percentage_points():
+    """兩個回撤相減是「百分點」，不是 %（-30% 變 -20% 是改善 10 個百分點，不是 10%）。"""
+    details = {r.claim.id: r.detail for r in check_all(load())}
+    for cid in ("abs-momentum", "fx-cushion"):
+        assert "個百分點" in details[cid] and "%～" not in details[cid], details[cid]
