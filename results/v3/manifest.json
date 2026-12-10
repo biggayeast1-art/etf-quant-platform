@@ -1,0 +1,16 @@
+{
+  "version": "v3",
+  "created_at": "2026-12-10T20:32:23",
+  "data": {
+    "prices_end": "2026-12-04",
+    "dtb3_end": "2026-12-08",
+    "twd_cp_end": "2026-10"
+  },
+  "git_commit": "b2c65fb47bf6729d0732eef281a1e3f3a837187b",
+  "git_dirty": false,
+  "commands": [
+    ".venv\\Scripts\\python -m src.backtest.summary_report",
+    ".venv\\Scripts\\python -m src.backtest.robustness_report --workers 7"
+  ],
+  "notes": "主流成本為主；單筆 NT$1,000,000、定期定額每月 NT$10,000；美元 Sharpe 用 DTB3，新台幣用商業本票 31～90 天。"
+}

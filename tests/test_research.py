@@ -191,3 +191,14 @@ def test_drawdown_gaps_are_in_percentage_points():
     details = {r.claim.id: r.detail for r in check_all(load())}
     for cid in ("abs-momentum", "fx-cushion"):
         assert "個百分點" in details[cid] and "%～" not in details[cid], details[cid]
+
+
+def test_total_cost_definition_excludes_expense_ratio():
+    """「總成本」的範圍要寫清楚：交易成本、換匯價差、預扣稅，不含已反映在價格中的內扣費用（管理費）。"""
+    from src.web.research import one_minute_summary, split_findings
+
+    text = load().findings()
+    _, sections = split_findings(text)
+    for part in (one_minute_summary(text), sections["tax"][1]):
+        for word in ("總成本", "手續費", "滑價", "換匯價差", "股息預扣稅", "不含", "內扣費用（管理費）"):
+            assert word in part, word
