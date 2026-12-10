@@ -130,3 +130,33 @@ class BacktestResult:
         avg_nav = float(nav.mean())
         annual = min(buys, sells) / avg_nav / years if years > 0 and avg_nav > 0 else 0.0
         return {"buys_usd": buys, "sells_usd": sells, "avg_nav_usd": avg_nav, "years": years, "turnover": annual}
+
+    # ---------- 風險調整指標（2-6） ----------
+    def risk_metrics(
+        self,
+        currency: str = "USD",
+        benchmark: BacktestResult | None = None,
+        rf_twd: float = 0.0,
+        dtb3: pd.Series | None = None,
+    ) -> dict:
+        """Sharpe、Sortino、Calmar、最長回本、alpha／beta（相對 benchmark，同幣別），全部用單位淨值。
+
+        無風險利率：美元用 DTB3；新台幣用 rf_twd（年化有效利率，預設 0）。
+        年化報酬沿用 metrics() 的 TWR 年化（從第一筆入金日起算），與其他報告一致。
+        """
+        from src.data.rates import constant_rf, usd_rf
+        from src.metrics.cashflow import _with_base
+        from src.metrics.risk import calmar_ratio, risk_metrics
+
+        def rf_for(index: pd.DatetimeIndex) -> pd.Series:
+            return usd_rf(index, dtb3) if currency == "USD" else constant_rf(index, rf_twd)
+
+        units = _with_base(self.unit_values(currency))
+        bench = _with_base(benchmark.unit_values(currency)) if benchmark is not None else None
+        out = risk_metrics(
+            units, rf_for(units.index), self.daily.index, bench, rf_for(bench.index) if bench is not None else None
+        )
+        out["cagr"] = self.metrics(currency)["twr_annualized"]
+        out["calmar"] = calmar_ratio(out["cagr"], out["max_drawdown"])
+        out["rf_label"] = "DTB3" if currency == "USD" else f"{rf_twd:.2%}"
+        return out

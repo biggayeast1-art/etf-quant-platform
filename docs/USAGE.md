@@ -28,6 +28,8 @@ python -m venv .venv
 | 成本拆解：無成本 vs 主流／保守成本的新台幣報酬 | `.venv\Scripts\python -m src.backtest.cost_report SPY QQQ --years 10` |
 | 定期定額：TWR、XIRR（帳面／變現後）、買進次數、閒置現金 | `.venv\Scripts\python -m src.backtest.dca_report SPY QQQ --years 10` |
 | 動能輪動：9 檔標的池 12-1 動能前 3（含絕對動能版），近 10／20 年；逐月選股存到 data/reports/ | `.venv\Scripts\python -m src.backtest.momentum_report` |
+| 下載無風險利率 DTB3（`update_all` 也會一起更新） | `.venv\Scripts\python -m src.data.rates` |
+| 總表：2-1～2-5 所有策略的 Sharpe、Sortino、Calmar、alpha／beta、顯著性（10／20 年、美元與新台幣） | `.venv\Scripts\python -m src.backtest.summary_report`（新台幣無風險利率加 `--rf-twd 0.01`） |
 | 再平衡：SPY 60%＋IEF 40%，近 10／20 年，換手率與成本、IEF 稅率對照 | `.venv\Scripts\python -m src.backtest.rebalance_report`（保守成本加 `--preset conservative`） |
 | 啟動篩選器網頁 | `.venv\Scripts\python -m streamlit run app/main.py`（瀏覽器開 http://localhost:8501，關閉按 Ctrl+C） |
 | 跑測試 | `.venv\Scripts\python -m pytest` |

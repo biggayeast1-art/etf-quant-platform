@@ -24,9 +24,14 @@ def fake_fx():
     return pd.Series([30.0], index=[pd.Timestamp("2024-06-28")], name="usd_twd")
 
 
+def fake_dtb3():
+    return pd.Series([5.0], index=[pd.Timestamp("2024-06-28")], name="dtb3")
+
+
 def test_all_success_returns_no_errors(monkeypatch):
     monkeypatch.setattr(mod, "download_all", lambda: fake_summary({"SPY": None, "QQQ": None}))
     monkeypatch.setattr(mod, "get_fx", lambda refresh: fake_fx())
+    monkeypatch.setattr(mod, "get_dtb3", lambda refresh: fake_dtb3())
     assert mod.update_all() == []
 
 
@@ -40,6 +45,7 @@ def test_price_and_fx_failures_are_all_reported(monkeypatch):
 
     monkeypatch.setattr(mod, "download_all", lambda: fake_summary({"SPY": None, "BAD": "查無代號"}))
     monkeypatch.setattr(mod, "get_fx", failing_fx)
+    monkeypatch.setattr(mod, "get_dtb3", lambda refresh: fake_dtb3())
 
     errors = mod.update_all()
 
@@ -47,3 +53,14 @@ def test_price_and_fx_failures_are_all_reported(monkeypatch):
     assert len(errors) == 2
     assert any("BAD" in e for e in errors)
     assert any("匯率" in e for e in errors)
+
+
+def test_dtb3_failure_is_reported(monkeypatch):
+    def failing(refresh):
+        raise ConnectionError("FRED 連不上")
+
+    monkeypatch.setattr(mod, "download_all", lambda: fake_summary({"SPY": None}))
+    monkeypatch.setattr(mod, "get_fx", lambda refresh: fake_fx())
+    monkeypatch.setattr(mod, "get_dtb3", failing)
+    errors = mod.update_all()
+    assert len(errors) == 1 and "DTB3" in errors[0]

@@ -17,6 +17,7 @@ import sys
 import pandas as pd
 
 from src.data.fx import get_fx
+from src.data.rates import get_dtb3
 from src.screener.universe import download_all
 
 
@@ -38,6 +39,13 @@ def update_all() -> list[str]:
         print(f"  USD/TWD {len(fx)} 筆  資料到 {fx.index[-1]:%Y-%m-%d}（FRED 每週更新，通常落後 1～2 週）")
     except Exception as exc:
         errors.append(f"匯率：{exc}")
+
+    print("下載無風險利率（DTB3）…")
+    try:
+        rate = get_dtb3(refresh=True)
+        print(f"  DTB3 {len(rate)} 筆  資料到 {rate.index[-1]:%Y-%m-%d}")
+    except Exception as exc:
+        errors.append(f"DTB3：{exc}")
 
     return errors
 
