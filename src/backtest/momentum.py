@@ -31,51 +31,75 @@ import pandas as pd
 
 from src.backtest.market import MarketView
 from src.backtest.portfolio import Portfolio
+from src.backtest.strategy import KeepTargets
 
 MAX_STALE_DAYS = 5
 
 
+def _tr_values(close: np.ndarray, divs: np.ndarray) -> np.ndarray:
+    """總報酬指數（numpy 版，與日曆等長；缺價日為 NaN，第一筆有效收盤 = 1）。
+
+    成長率 = (P_t + D_t) / P_{t−1}，只在有價格的日子計算。
+    缺價日的配息併入「下一個」有價格的日子（價格出現時才算入；第一筆有效收盤之前的配息不計）。
+    """
+    n = len(close)
+    out = np.full(n, np.nan)
+    valid = ~np.isnan(close)
+    k = int(valid.sum())
+    if k == 0:
+        return out
+    target = np.cumsum(valid) + ~valid  # 每一天的配息要算到第幾個有效日（1 起算）
+    d = np.bincount(target, weights=np.nan_to_num(divs), minlength=k + 2)[1 : k + 1]
+    cv = close[valid]
+    growth = np.ones(k)
+    growth[1:] = (cv[1:] + d[1:]) / cv[:-1]
+    out[valid] = np.cumprod(growth)
+    return out
+
+
 def total_return_index(history: pd.DataFrame) -> pd.Series:
     """含配息的總報酬指數（第一筆有效收盤 = 1）。缺價日不計（該日的配息併入下一個有價格的日子）。"""
-    close = history["close"]
-    divs = history["dividends"].fillna(0.0)
-    valid = close.notna()
-    if not valid.any():
-        return pd.Series(dtype=float)
-    # 缺價日的配息累積到下一個有效日
-    group = valid.cumsum()
-    divs_on_valid = divs.groupby(group).sum()
-    close_v = close[valid]
-    d = pd.Series(divs_on_valid.loc[group[valid]].to_numpy(), index=close_v.index)
-    growth = (close_v + d) / close_v.shift(1)
-    growth.iloc[0] = 1.0
-    return growth.cumprod()
+    tr = _tr_values(history["close"].to_numpy(float), history["dividends"].to_numpy(float))
+    return pd.Series(tr, index=history.index).dropna()
 
 
-def _value_at_month_end(tr: pd.Series, calendar: pd.DatetimeIndex, month: pd.Period) -> float:
+def _month_codes(calendar: pd.DatetimeIndex) -> np.ndarray:
+    return calendar.year.to_numpy() * 12 + calendar.month.to_numpy() - 1
+
+
+def _value_at_month_end(tr: np.ndarray, codes: np.ndarray, month: pd.Period) -> float:
     """第 month 月最後一個交易日（日曆上）的 TR；當天缺價往前找最多 5 個交易日。"""
-    in_month = calendar[calendar.to_period("M") == month]
-    if len(in_month) == 0:
+    code = month.year * 12 + month.month - 1
+    pos = int(np.searchsorted(codes, code, side="right")) - 1
+    if pos < 0 or codes[pos] != code:
         return np.nan
-    end = in_month[-1]
-    pos = calendar.get_loc(end)
-    window = calendar[max(0, pos - MAX_STALE_DAYS) : pos + 1]
-    values = tr.reindex(window).dropna()
-    return float(values.iloc[-1]) if len(values) else np.nan
+    window = tr[max(0, pos - MAX_STALE_DAYS) : pos + 1]
+    ok = window[~np.isnan(window)]
+    return float(ok[-1]) if len(ok) else np.nan
 
 
 def momentum_score(
     history: pd.DataFrame, today: pd.Timestamp, lookback: int = 12, skip: int = 1, min_history_months: int = 13
 ) -> float:
-    """截至 today（第 t 月的月底）的動能；資格不符或資料不足回傳 NaN。"""
-    first = history["close"].first_valid_index()
+    """截至 today（第 t 月的月底）的動能；資格不符或資料不足回傳 NaN。
+
+    效能（2-7）：動能只需要窗口兩端的總報酬比值，所以總報酬只用「窗口起點前一個月月初」之後的歷史計算
+    （比值與起算點無關），並用 numpy 計算（原本 pandas groupby／reindex 的額外負擔佔大部分時間）。
+    但資格判斷一定用「完整歷史」的第一筆資料日：
+    若用截取後的資料判斷，剛上市不滿 13 個月的 ETF 也會看起來「有 14 個月資料」而被誤判為有資格。
+    """
+    first = history["close"].first_valid_index()  # 完整歷史的第一筆（資格判斷用）
     if first is None or first + pd.DateOffset(months=min_history_months) > today:
         return np.nan
-    tr = total_return_index(history)
-    calendar = history.index
     month = today.to_period("M")
-    end = _value_at_month_end(tr, calendar, month - skip)  # skip=0 時就是今天（history 只到今天）
-    start = _value_at_month_end(tr, calendar, month - lookback)
+    window_start = (month - lookback - 1).start_time  # 多留一個月：月底缺價時往前找最多 5 個交易日
+    cut = int(history.index.searchsorted(window_start))
+    close = history["close"].to_numpy(float)[cut:]
+    divs = history["dividends"].to_numpy(float)[cut:]
+    codes = _month_codes(history.index[cut:])
+    tr = _tr_values(close, divs)
+    end = _value_at_month_end(tr, codes, month - skip)  # skip=0 時就是今天（history 只到今天）
+    start = _value_at_month_end(tr, codes, month - lookback)
     if np.isnan(end) or np.isnan(start) or start <= 0:
         return np.nan
     return end / start - 1
@@ -99,6 +123,11 @@ class MomentumRotation:
     safe="SHY" 時啟用絕對動能過濾：入選標的動能低於 SHY（同一窗口）時，該位置改持有 SHY。
     可入選的標的不足 top_n 檔時，空位放現金（開啟過濾時放 SHY）。動能相同依代號排序，結果可重現。
     非月底的日子回傳 None。不使用內部狀態：同一物件重跑結果相同。
+
+    reset=False（2-7「不重設等權重」）：用「帳戶目前實際持股」和新選股比較，只賣出被換掉的、
+    買進新入選的（新部位平分「淨值 − 保留部位市值」），繼續入選的部位任其漂移、不交易；選股沒變就不下單。
+    不重算上個月的選股（第一天沒有持股，必定建倉）。SHY 可能佔多個位置：個股一檔只佔一個位置，
+    所以原本 SHY 的位置數 = top_n − 持有的非 SHY 檔數；位置數有變時 SHY 也一起重新分配。
     """
 
     def __init__(
@@ -109,6 +138,7 @@ class MomentumRotation:
         skip: int = 1,
         safe: str | None = None,
         min_history_months: int = 13,
+        reset: bool = True,
     ) -> None:
         self.universe = tuple(dict.fromkeys(t.upper() for t in universe))
         self.safe = safe.upper() if safe else None
@@ -120,7 +150,8 @@ class MomentumRotation:
             raise ValueError("必須 0 <= skip < lookback")
         self.top_n, self.lookback, self.skip, self.min_history_months = top_n, lookback, skip, min_history_months
         label = f"動能 {lookback}-{skip} 前 {top_n}"
-        self.name = label + (f"＋絕對動能（{self.safe}）" if self.safe else "")
+        self.reset = reset
+        self.name = label + (f"＋絕對動能（{self.safe}）" if self.safe else "") + ("" if reset else "（不重設權重）")
 
     @staticmethod
     def is_month_end(view: MarketView) -> bool:
@@ -153,7 +184,22 @@ class MomentumRotation:
             weights[self.safe] = weights.get(self.safe, 0.0) + empty * slot
         return Selection(view.today, scores, picks, tuple(replaced), safe_score, weights)
 
-    def on_day(self, view: MarketView, portfolio: Portfolio) -> dict[str, float] | None:
+    def on_day(self, view: MarketView, portfolio: Portfolio) -> dict[str, float] | KeepTargets | None:
         if not self.is_month_end(view):
             return None
-        return dict(self.select(view).weights)  # 沒列到的持股由引擎出清；空權重 = 全部現金
+        weights = dict(self.select(view).weights)  # 沒列到的持股由引擎出清；空權重 = 全部現金
+        return weights if self.reset else self.keep_order(weights, portfolio.held())
+
+    def keep_order(self, weights: dict[str, float], held: list[str]) -> KeepTargets | None:
+        """不重設等權重：比較實際持股與新選股，回傳只換掉變動部位的指令；完全沒變回傳 None。"""
+        held_set = set(held)
+        target = {t for t, w in weights.items() if w > 0}
+        keep = {t for t in held_set & target if t != self.safe}
+        if self.safe and self.safe in held_set and self.safe in target:
+            before = self.top_n - len(held_set - {self.safe})
+            after = round(weights[self.safe] * self.top_n)
+            if before == after:
+                keep.add(self.safe)
+        if keep == held_set == target:
+            return None
+        return KeepTargets(weights, frozenset(keep))

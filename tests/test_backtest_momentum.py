@@ -276,3 +276,117 @@ def test_selection_stats_shares_changes_and_shy_periods():
     assert avg_changes == pytest.approx((1 + 0 + 2) / 3)
     # 2 月底、3 月底決策 → 持有月 2020-03～2020-04
     assert periods == ["2020-03～2020-04（2 個月，SHY 最高 100%）"]
+
+
+# ---------- 2-7 效能優化：截取歷史後的資格與總報酬 ----------
+
+def test_truncated_window_keeps_full_history_eligibility():
+    # DDD 2020-03-02 才上市；回看 6 個月（窗口 2020-08-31 → 2021-02-26）的資料完整，
+    # 但上市不滿 13 個月 → 仍不可入選（資格必須用完整歷史的第一筆日期，不是截取後的）
+    m = hand_market()
+    h = view_at(m, DECISION).history("DDD")
+    assert np.isnan(momentum_score(h, DECISION, lookback=6, skip=0))
+    assert np.isnan(momentum_score(h, DECISION, lookback=3, skip=1))
+    # 放寬到 11 個月才有資格：300 / 300 − 1 = 0
+    assert momentum_score(h, DECISION, lookback=6, skip=0, min_history_months=11) == pytest.approx(0.0)
+    # 同一檔標的在策略的選股中也不可入選
+    sel = MomentumRotation(UNIVERSE, top_n=4, lookback=6, skip=0).select(view_at(m, DECISION))
+    assert "DDD" not in sel.scores
+
+
+def test_truncation_does_not_change_score():
+    # 截取前後動能相同：把窗口起點前一個月之前的資料整段刪掉，結果不變
+    m = hand_market()
+    h = view_at(m, DECISION).history("AAA")
+    full = momentum_score(h, DECISION, lookback=6, skip=1, min_history_months=0)
+    short = momentum_score(h[h.index >= pd.Timestamp("2020-07-01")], DECISION, lookback=6, skip=1, min_history_months=0)
+    assert full == pytest.approx(short, abs=1e-15)
+    assert full == pytest.approx(107.8 / 98 - 1)  # 2020-07-31 → 2021-01-29（已除息後）
+
+
+def test_dividend_on_missing_price_day_goes_to_next_valid_day():
+    idx = pd.bdate_range("2021-01-04", periods=4)
+    h = pd.DataFrame({"close": [100.0, np.nan, 98.0, 98.0], "dividends": [0.0, 2.0, 0.0, 0.0]}, index=idx)
+    tr = total_return_index(h)
+    assert list(tr.index) == [idx[0], idx[2], idx[3]]  # 缺價日不列
+    assert tr[idx[2]] == pytest.approx(1.0)  # (98 + 2) / 100：配息在價格出現的那天才算入
+    assert tr[idx[0]] == pytest.approx(1.0)  # 不會提前算進前一天
+
+
+# ---------- 2-7 不重設等權重（KeepTargets） ----------
+
+class Scripted:
+    """依日期回傳固定指令的測試策略。"""
+
+    name = "scripted"
+
+    def __init__(self, orders):
+        self.orders = orders
+
+    def on_day(self, view, portfolio):
+        return self.orders.get(view.today)
+
+
+def test_keep_targets_engine_hand():
+    from src.backtest.strategy import KeepTargets
+
+    market, prices = random_market(n=60, tickers=("AAA", "BBB", "CCC"))
+    d0, d1 = market.dates[0], market.dates[20]
+    strategy = Scripted({d0: {"AAA": 0.5, "BBB": 0.5}, d1: KeepTargets({"AAA": 0.5, "CCC": 0.5}, frozenset({"AAA"}))})
+    r = run_backtest(strategy, market, BacktestConfig(**ZERO_COSTS, execution="next_close"))
+    fill = market.dates[21]
+    t = r.trades[r.trades["date"] == fill]
+    assert sorted(zip(t["ticker"], t["side"])) == [("BBB", "sell"), ("CCC", "buy")]  # AAA 完全沒交易
+    before, after = r.positions.loc[market.dates[20]], r.positions.loc[fill]
+    assert after["AAA"] == before["AAA"]
+    assert after["BBB"] == 0
+    # 零成本：賣 BBB 的錢全部買 CCC（預算 = 淨值 − AAA 市值 = BBB 市值）
+    close = {k: prices[k].loc[fill, "close"] for k in ("BBB", "CCC")}
+    assert after["CCC"] * close["CCC"] == pytest.approx(before["BBB"] * close["BBB"], rel=1e-12)
+
+
+def test_keep_order_rules():
+    s = MomentumRotation(["A", "B", "C", "D"], top_n=3, safe="SHY", reset=False)
+    w = {"A": 1 / 3, "B": 1 / 3, "C": 1 / 3}
+    assert s.keep_order(w, ["A", "B", "C"]) is None  # 選股沒變：不交易
+    k = s.keep_order({"A": 1 / 3, "B": 1 / 3, "D": 1 / 3}, ["A", "B", "C"])
+    assert k.keep == {"A", "B"}  # C 出清、D 用 C 的錢買
+    first = s.keep_order(w, [])
+    assert first.keep == frozenset() and first.weights == w  # 第一天沒有持股：全部建倉
+    # SHY 位置數不變（1 → 1）：SHY 保留；位置數改變（1 → 2）：SHY 一起重新分配
+    assert s.keep_order({"A": 1 / 3, "D": 1 / 3, "SHY": 1 / 3}, ["A", "B", "SHY"]).keep == {"A", "SHY"}
+    assert s.keep_order({"A": 1 / 3, "SHY": 2 / 3}, ["A", "B", "SHY"]).keep == {"A"}
+    assert s.keep_order({"A": 1 / 3, "SHY": 2 / 3}, ["A", "SHY"]) is None  # 原本就是 2 個 SHY 位置
+    assert s.name.endswith("（不重設權重）")
+
+
+def test_no_reset_builds_position_on_first_day():
+    # 回測第一天就是月底：沒有持股 → 必定建倉（不可因「上個月選股 = 這個月」而回傳 None）
+    m = hand_market()
+    r = run_backtest(MomentumRotation(UNIVERSE, top_n=2, reset=False), m,
+                     BacktestConfig(**ZERO_COSTS, start=str(DECISION.date()), initial_capital_twd=30_000))
+    assert r.trades["date"].unique().tolist() == [pd.Timestamp("2021-03-01")]
+    assert sorted(r.trades["ticker"]) == ["AAA", "BBB"]
+
+
+@pytest.mark.parametrize("safe", [None, "SHY"])
+def test_no_reset_only_trades_what_changed(safe):
+    market, prices = random_market(n=700, tickers=tuple(RANDOM_UNIVERSE + ["SHY"]))
+    config = BacktestConfig(**ZERO_COSTS, execution="next_close")
+    keep = run_backtest(MomentumRotation(RANDOM_UNIVERSE, top_n=2, safe=safe, reset=False), market, config)
+    reset = run_backtest(MomentumRotation(RANDOM_UNIVERSE, top_n=2, safe=safe), market, config)
+    t = keep.trades[keep.trades["reason"] == "target"]
+    assert len(t) > 0
+    dates = list(keep.positions.index)
+    for d, rows in t.groupby("date"):
+        before = keep.positions.iloc[dates.index(d) - 1]
+        after = keep.positions.loc[d]
+        held_before = {k for k, v in before.items() if v > 0}
+        held_after = {k for k, v in after.items() if v > 0}
+        assert held_after == set(reset.positions.loc[d][reset.positions.loc[d] > 0].index)  # 持有的標的相同
+        for ticker in rows["ticker"]:
+            # 只交易進出的標的（SHY 位置數改變時可調整 SHY）
+            assert (ticker in held_before) != (ticker in held_after) or ticker == safe
+    # 不重設的交易次數與換手率都不高於每月重設
+    assert len(t) < len(reset.trades[reset.trades["reason"] == "target"])
+    assert keep.turnover()["turnover"] < reset.turnover()["turnover"]

@@ -9,6 +9,8 @@ on_day() 回傳三種之一：
     CashBuy({代號: 比例}) 只用「現金」照比例買進，不賣任何持股（定期定額用，手續費用 dca_commission）
     CashBuy({代號: 目標權重}, to_target=True)
                         只用現金買、不賣，但優先補「低於目標」的部位（入金再平衡，手續費用一般下單）
+    KeepTargets({代號: 權重}, keep)
+                        部分調整（2-7）：keep 裡的持股股數完全不動，其餘部位用「淨值 − 保留部位市值」照權重分配
     None                維持現狀，不下新單
 策略只在需要調整的日子回傳指令，其他日子回傳 None。
 """
@@ -37,6 +39,22 @@ class CashBuy:
 
     weights: dict[str, float]
     to_target: bool = False
+
+
+@dataclass(frozen=True)
+class KeepTargets:
+    """只動「要換的」部位：keep 裡的持股股數不動；沒列在 weights 的其他持股出清；
+    weights 中不在 keep 的標的，分配「淨值 − keep 部位市值」（依彼此的權重比例）。
+
+    用途：動能「不重設等權重」——選股沒變的部位任其漂移，只把被換掉的賣掉、買進新入選的。
+    若用一般目標權重，策略在 t 日收盤算出「維持現狀」的權重，到 t+1 開盤價格已變，
+    繼續持有的部位會被微調，產生不該有的小額交易。金額在成交當下才算，原因同 CashBuy(to_target=True)。
+    與目標權重相同，新指令會取代待執行的配息再投入：保留部位的配息現金併入預算、分給新買進的標的
+    （若這次只賣不買，配息現金留在帳上直到下一張單；動能策略只有「可入選標的不足」時才會發生）。
+    """
+
+    weights: dict[str, float]
+    keep: frozenset[str] = frozenset()
 
 
 class Strategy(Protocol):

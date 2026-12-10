@@ -16,6 +16,8 @@
     - 入金日是事先訂好的計畫，策略在前一天收盤可從 view.contribution_tomorrow 得知，
       所以定期定額策略能在入金當天就用新進來的錢買進（CashBuy）。
     - CashBuy(to_target=True)（2-4 入金再平衡）：用成交當下的現金與價格，先補低於目標的缺口，只買不賣，用一般手續費。
+    - KeepTargets（2-7 不重設等權重）：keep 的持股股數不動，其餘目標分配「淨值 − keep 市值」；
+      缺價保留到隔天時，當天已成交的部位也加入 keep，剩下的現金只給缺價的標的。
 
 下單規則：
     - 目標權重以「成交價格」換算成股數；權重的分母是成交前一刻的帳戶淨值
@@ -53,7 +55,7 @@ from src.backtest.config import BacktestConfig, CommissionSchedule
 from src.backtest.market import MarketData, MarketView, last_valid
 from src.backtest.portfolio import Portfolio
 from src.backtest.result import DEPOSIT_COLUMNS, DIVIDEND_COLUMNS, TRADE_COLUMNS, BacktestResult
-from src.backtest.strategy import CashBuy, Strategy
+from src.backtest.strategy import CashBuy, KeepTargets, Strategy
 
 EPS = 1e-9
 
@@ -65,6 +67,7 @@ class _Engine:
         self.cfg = config
         self.pf = Portfolio()
         self.pending_targets: dict[str, float] | None = None
+        self.pending_keep: frozenset[str] = frozenset()  # KeepTargets：股數不動的持股
         self.pending_cash_buy: tuple[dict[str, float], bool] | None = None  # (權重, to_target)
         self.pending_fresh = False  # 待執行的單是策略剛發出的（True），還是缺價保留下來的舊單（False）
         self.min_trade_dca = config.min_trade_for(config.dca_commission)
@@ -199,8 +202,13 @@ class _Engine:
         return new_reinvest
 
     # ---------- 2. 成交 ----------
-    def _execute_targets(self, i: int, targets: dict[str, float]) -> dict[str, float]:
-        """依目標權重調整持股，回傳因缺價無法成交、要保留到明天的部分。"""
+    def _execute_targets(self, i: int, targets: dict[str, float], keep: frozenset[str] = frozenset()) -> dict[str, float]:
+        """依目標權重調整持股，回傳因缺價無法成交、要保留到明天的部分。
+
+        keep（KeepTargets）：這些持股不交易；其餘目標權重改成分配「淨值 − keep 部位市值」。
+        """
+        keep = frozenset(t for t in keep if self.pf.shares.get(t, 0.0) > 0)
+        targets = {t: w for t, w in targets.items() if t not in keep}
         prices = {t: self._exec_price(t, i) for t in targets}
         tradable = sorted(t for t, p in prices.items() if not np.isnan(p))
         leftover = {t: w for t, w in targets.items() if t not in tradable}
@@ -210,6 +218,14 @@ class _Engine:
         mark = {t: self._mark_price(t, mark_day) for t in self.pf.held()}
         mark.update({t: prices[t] for t in tradable})
         nav = self.pf.nav(mark)  # 成交前一刻的淨值
+        if keep:
+            for t in keep:  # 保留部位：也用不偷看的估值（開盤成交用前一日收盤；當天可成交就用成交價）
+                if t not in mark:
+                    mark[t] = self._mark_price(t, mark_day)
+            budget = nav - sum(self.pf.shares[t] * mark[t] for t in keep)
+            total = sum(w for w in targets.values() if w > 0)
+            factor = budget / nav / total if total > 0 and nav > 0 else 0.0
+            targets = {t: w * factor for t, w in targets.items()}
 
         orders: list[tuple[str, float]] = []
         for t in tradable:
@@ -384,7 +400,9 @@ class _Engine:
         if order is None:
             return
         is_cash_buy = isinstance(order, CashBuy)
-        weights = {t.upper(): float(w) for t, w in (order.weights if is_cash_buy else order).items()}
+        keep = frozenset(t.upper() for t in order.keep) if isinstance(order, KeepTargets) else frozenset()
+        raw = order.weights if isinstance(order, (CashBuy, KeepTargets)) else order
+        weights = {t.upper(): float(w) for t, w in raw.items()}
         unknown = [t for t in weights if t not in self.m.frames]
         if unknown:
             raise ValueError(f"策略要求的代號沒有價格資料：{unknown}")
@@ -397,6 +415,7 @@ class _Engine:
             for t in self.pf.held():  # 沒列到的持股 = 出清
                 weights.setdefault(t, 0.0)
             self.pending_targets, self.pending_cash_buy = weights, None
+        self.pending_keep = keep
         self.pending_fresh = True
 
     # ---------- 入金 ----------
@@ -452,7 +471,11 @@ class _Engine:
             if self.pending_cash_buy is not None:
                 self.pending_cash_buy = self._execute_cash_buy(i, self.pending_cash_buy)
             if self.pending_targets is not None:
-                leftover = self._execute_targets(i, self.pending_targets)
+                traded = set(self.pending_targets)
+                leftover = self._execute_targets(i, self.pending_targets, self.pending_keep)
+                if leftover and self.pending_keep:
+                    # 部分調整遇到缺價：今天已成交的部位明天也不動，剩下的現金留給缺價的標的
+                    self.pending_keep = self.pending_keep | frozenset(traded - set(leftover))
                 self.pending_targets = leftover or None
             # 只剩缺價保留的舊單時，配息再投入照常執行，不可被一張卡住的單永遠擋住
             if self.pending_reinvest and not fresh:
