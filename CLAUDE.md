@@ -31,7 +31,7 @@
 - tests/             測試
 - app/               網站（Streamlit 多頁，app/views/ 為各頁）
 - results/           研究結果固定版本（進 Git）
-- docs/              計畫（PLAN.md）、操作說明（USAGE.md）、查證文件
+- docs/              計畫（PLAN.md）、研究紀錄（RESEARCH_LOG.md）、操作說明（USAGE.md）、查證文件
 - data/              下載的資料（不進 Git）
 
 ## 常用指令
@@ -57,7 +57,8 @@
 - 執行 git reset --hard、git push --force、刪除檔案等不可逆的操作前，一定要先問我。
 
 ## 工作方式
-- 開始新任務前先讀 docs/PLAN.md；完成任務後在 PLAN.md 勾選，並記錄新的設計決定。
+- 開始新任務前先讀 docs/PLAN.md；需要某一步的細節時再查 docs/RESEARCH_LOG.md。
+- 完成任務後在 PLAN.md 勾選，並用一兩句記錄新的設計決定；詳細結果、驗算過程與表格寫進 RESEARCH_LOG.md 對應的階段與步驟。
 - 一次只做一個小步驟，完成並測試通過後再進行下一步。
 - 修改既有模組前，先說明要改什麼。
 - Commit 訊息用英文、簡短描述做了什麼（例如：add max drawdown calculation）。
@@ -66,4 +67,4 @@
 - 階段 1：資料層 + ETF 篩選器（已完成）
 - 階段 2：回測引擎 + 績效評估 + 回測／研究網頁（已完成，2026-12-10）
 - 階段 3：台灣投資人的投資途徑比較（複委託美股 ETF／台灣掛牌 ETF／UCITS ETF）、結果範圍規劃工具、介面重新設計、部署
-- 階段 4：機器學習（選做）、夜盤分析、比特幣（選做）；模擬交易不做
+- 階段 4：機器學習（選做）、比特幣（選做）；模擬交易不做
