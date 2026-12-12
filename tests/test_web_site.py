@@ -32,3 +32,21 @@ def test_css_has_no_angle_brackets_inside_style():
 
     inner = CSS.strip().removeprefix("<style>").removesuffix("</style>")
     assert "<" not in inner
+
+
+def test_highlighted_numbers_do_not_wrap():
+    """重點數字（例如「84～97%」）不可在卡片裡被拆成兩行。"""
+    import re
+
+    from app.ui import CSS
+
+    rule = re.search(r"^\.ui-strong \{([^}]*)\}", CSS, re.MULTILINE)
+    assert rule and "white-space: nowrap" in rule.group(1)
+
+
+def test_readme_disclaimer_matches_site_footer():
+    """README 的免責聲明要和網站頁尾一字不差。"""
+    from pathlib import Path
+
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    assert f"## 免責聲明\n{DISCLAIMER}" in readme

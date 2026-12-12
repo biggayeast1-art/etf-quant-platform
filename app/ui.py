@@ -48,7 +48,7 @@ div[class*="st-key-{CARD_KEY_PREFIX}"] {{
            display: flex; flex-direction: column; gap: 12px; }}
 .ui-card h2 {{ margin: 0; font-size: 20px; line-height: 1.5; font-weight: 700; color: {TEXT}; }}
 .ui-card p {{ margin: 0; font-size: 15px; line-height: 1.85; color: {TEXT_BODY}; }}
-.ui-strong {{ color: {PRIMARY}; font-weight: 700; line-height: 1; }}  /* 放大的數字不撐高所在那一行 */
+.ui-strong {{ color: {PRIMARY}; font-weight: 700; line-height: 1; white-space: nowrap; }}  /* 放大的數字不撐高所在那一行；數字不拆成兩行 */
 /* 斷行：標題與標語平均分配各行，段落避免最後一行只剩一兩個字 */
 [data-testid="stMain"] h1, [data-testid="stMain"] h2, [data-testid="stMain"] h3, .ui-eyebrow {{ text-wrap: balance; }}
 [data-testid="stMain"] p, [data-testid="stMain"] li {{ text-wrap: pretty; }}

@@ -1092,6 +1092,13 @@
       伺服器紀錄 24 檔都是 ConnectionError，確認是真的下載失敗。
     - 發現：失敗後每個新訪客都會再重試 3 次（每次約 13 秒），被限流時只會更久 → 加 60 秒冷卻（COOLDOWN_SECONDS）：冷卻中不重試價格、也不顯示等待說明。實測篩選器失敗後開回測工具，4 秒內直接顯示說明。
     - 測試：子程序在沒有 data/ 的副本、ETF_NO_DOWNLOAD=1 下開兩頁，錯誤訊息必須逐字等於確認的文字；冷卻時間有單元測試。
+- 部署到 Streamlit Community Cloud（2026-12-12）
+  - 網址：https://etf-quant-platform-lmjy729xdpwqcveradcksb.streamlit.app/（Python 3.11、app/main.py、無 secrets）。
+  - 雲端逐頁檢查：五頁都無錯誤；回測工具按「執行回測」約 1.5 秒出結果；篩選器 24 檔齊全；沒有出現「使用備份資料」，代表 FRED 與中央銀行在雲端都下載得到。
+    已下載資料後再開回測工具約 3.3 秒。「價格資料截至」受匯率限制（FRED DEXTAUS 落後約一週），比最新股價早幾天，是既有設計。
+  - 收尾：首頁卡片的重點數字（strong()）加 white-space: nowrap，「84～97%」不再拆成兩行（375px 手機寬度也只占一行、不超出卡片；CSS 有測試）；
+    README 改名「美股 ETF 研究室」、放網址與首頁／規劃工具截圖（Edge headless 1280px 截圖）、補階段 3 功能、免責聲明與頁尾一致（有測試）；
+    新增 MIT LICENSE（只涵蓋程式碼，資料屬原來源）。舊截圖 docs/screenshot.png 保留未刪（README 已不引用）。
 
 ### 階段 4：延伸（調整 2026-12-10）
 - 不做：模擬交易（本地虛擬帳本）
