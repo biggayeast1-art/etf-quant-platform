@@ -5,7 +5,8 @@ import streamlit as st
 from src.data.sync import SyncStatus, data_stamp, needs_download, sync_market_data
 
 # 第一次開啟（沒有任何資料）的實測秒數：下載 24 檔價格＋匯率＋兩種利率，再算完頁面。
-# 2026-12-12 本機實測（沒有 data/ 時開頁到算完）：回測工具 12.4～12.9 秒、篩選器 12.1～12.4 秒，取 13 秒；部署後以雲端實測更新。
+# 2026-12-12 本機實測（沒有 data/ 時開頁到算完）：回測工具 12.4～12.9 秒、篩選器 12.1～12.4 秒，取 13 秒。
+# 2026-12-12 Streamlit Cloud 重啟後實測：回測工具從開網址到算完 14.0 秒（約 5 秒是 app 啟動，之後出現等待說明，下載與計算約 9 秒），和 13 秒接近，不改。
 FIRST_LOAD_SECONDS = 13
 WAIT_TEXT = f"正在下載最新價格資料，第一次開啟約需 {FIRST_LOAD_SECONDS} 秒"
 
