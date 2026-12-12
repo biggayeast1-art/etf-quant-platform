@@ -3,10 +3,12 @@
 所有計算都在 src/screener/table.py，方便測試。
 """
 
+import logging
+
 import pandas as pd
 import streamlit as st
 
-from app.market_data import ensure_market_data, show_backup_notice
+from app.market_data import NO_PRICES_SCREENER, ensure_market_data, no_prices, show_backup_notice
 from app.ui import card_container, page_header, stop_page
 
 from src.screener.table import (
@@ -40,8 +42,12 @@ def cached_screener(years: int, stamp: str):
 
 
 page_header("美股 ETF 篩選器", "用同一段期間比較美股 ETF 的報酬、波動和最大跌幅，可以切換美元或新台幣計價。")
-sync_status, data_stamp = ensure_market_data(list(load_etf_list().index))
+all_tickers = list(load_etf_list().index)
+sync_status, data_stamp = ensure_market_data(all_tickers)
 show_backup_notice(sync_status)
+if no_prices(sync_status, all_tickers):
+    st.error(NO_PRICES_SCREENER)
+    stop_page()
 
 # ---------- 控制項 ----------
 with card_container("screener"):
@@ -54,11 +60,9 @@ with card_container("screener"):
 
     try:
         result = cached_screener(years, data_stamp)
-    except Exception as exc:  # 例如還沒下載資料又沒有網路：顯示怎麼解決，而不是一大段錯誤訊息
-        st.error(
-            f"讀不到資料：{exc}\n\n"
-            "請先在專案資料夾執行 `.venv\\Scripts\\python -m src.data.update_all` 下載資料，再重新整理本頁。"
-        )
+    except Exception:  # 例如匯率也沒有：同樣的說明，細節記在伺服器紀錄
+        logging.getLogger(__name__).exception("篩選器讀取資料失敗")
+        st.error(NO_PRICES_SCREENER)
         stop_page()
     view = currency_view(result.table, currency).reset_index()
 

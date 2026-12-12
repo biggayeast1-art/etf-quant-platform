@@ -18,6 +18,7 @@ from src.data.prices import clean_prices
 @pytest.fixture(autouse=True)
 def allow_downloads(monkeypatch):
     monkeypatch.delenv(sync.OFFLINE_ENV, raising=False)  # 這裡的「下載」都是假的
+    monkeypatch.setattr(sync, "_last_price_failure", 0.0)  # 每個測試從「沒有失敗過」開始
 
 
 def yahoo_frame(start: str, n: int, base: float) -> pd.DataFrame:
@@ -91,6 +92,22 @@ def test_sync_prices_skips_fresh_files_and_reports_missing(tmp_path):
     status = sync.sync_prices(["NEW", "GONE"], tmp_path, download=empty_download, sleep=lambda s: None)
     assert requests == [["GONE"]] * sync.RETRIES  # 剛下載過的不重抓
     assert status.failed_tickers == ["GONE"]
+
+
+def test_cooldown_after_failed_price_download(tmp_path):
+    """價格重試全部失敗後 60 秒內，其他訪客開頁不再重試；過了冷卻時間才再試。"""
+    requests = []
+
+    def down(tickers, **kwargs):
+        requests.append(list(tickers))
+        raise ConnectionError("斷網")
+
+    sync.sync_prices(["AAA"], tmp_path, download=down, sleep=lambda s: None)
+    assert len(requests) == sync.RETRIES and sync.in_cooldown()
+    assert not sync.needs_download(["AAA"], tmp_path, ())  # 冷卻中：不顯示「正在下載」
+    status = sync.sync_prices(["AAA"], tmp_path, download=down, sleep=lambda s: None)
+    assert len(requests) == sync.RETRIES and status.failed_tickers == ["AAA"]
+    assert not sync.in_cooldown(now=sync._last_price_failure + sync.COOLDOWN_SECONDS + 1)
 
 
 def series_for(tmp_path, fetch):

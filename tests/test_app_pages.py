@@ -203,6 +203,43 @@ def test_pages_work_without_data_folder(tmp_path):
     assert not (proj / "data").exists()  # 沒有任何頁面建立 data/（下載快取）
 
 
+def test_price_pages_explain_when_no_prices(tmp_path):
+    """部署後下載不到任何價格（斷網或被 Yahoo 限流）、主機上也沒有檔案：回測工具與篩選器顯示確認過的說明，
+    匯率與利率改用 backup_data/。子程序在沒有 data/ 的副本裡、ETF_NO_DOWNLOAD=1 下執行。"""
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    from app.market_data import NO_PRICES_BACKTEST, NO_PRICES_SCREENER
+
+    root = Path(__file__).resolve().parents[1]
+    proj = tmp_path / "proj"
+    for name in ("app", "src", "results", "backup_data"):
+        shutil.copytree(root / name, proj / name, ignore=shutil.ignore_patterns("__pycache__"))
+    runner = tmp_path / "runner.py"
+    runner.write_text(
+        "import json, os, sys\n"
+        "from streamlit.testing.v1 import AppTest\n"
+        "out = {}\n"
+        "for name in ('backtest', 'screener'):\n"
+        "    at = AppTest.from_file(os.path.join(sys.argv[1], 'app', 'views', name + '.py'), default_timeout=120).run()\n"
+        "    out[name] = {'exception': bool(at.exception), 'errors': [e.value for e in at.error]}\n"
+        "print(json.dumps(out, ensure_ascii=False))\n",
+        encoding="utf-8",
+    )
+    env = dict(os.environ, PYTHONPATH=str(proj), ETF_NO_DOWNLOAD="1", PYTHONIOENCODING="utf-8")
+    done = subprocess.run([sys.executable, str(runner), str(proj)], cwd=proj, env=env, capture_output=True,
+                          text=True, encoding="utf-8", timeout=600)
+    assert done.returncode == 0, done.stderr
+    import json
+
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    assert out["backtest"] == {"exception": False, "errors": [NO_PRICES_BACKTEST]}
+    assert out["screener"] == {"exception": False, "errors": [NO_PRICES_SCREENER]}
+    assert NO_PRICES_BACKTEST.startswith("暫時下載不到價格資料，回測工具目前無法使用。")
+
+
 # ---------- 3-4 網站架構：頂部導覽列五項 ----------
 def footers(at: AppTest) -> list[str]:
     return [e.proto.body for e in at.get("html") if e.proto.body.startswith("<footer")]

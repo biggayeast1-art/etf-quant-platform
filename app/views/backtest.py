@@ -4,10 +4,12 @@
 可選的「策略 × 投入方式 × 成交時點」組合都列在 strategies.COMBINATIONS，每一組都有測試。
 """
 
+import logging
+
 import pandas as pd
 import streamlit as st
 
-from app.market_data import ensure_market_data, show_backup_notice
+from app.market_data import NO_PRICES_BACKTEST, ensure_market_data, no_prices, show_backup_notice
 from app.ui import card_container, page_header, stop_page
 
 from src.backtest.market import load_market
@@ -40,11 +42,16 @@ def cached_run(inputs: bt.ToolInputs, data_end: str) -> bt.ToolRun:
     return bt.run_tool(inputs, market, list(etfs.index))
 
 
-sync_status, data_stamp = ensure_market_data(list(load_etf_list().index))
+all_tickers = list(load_etf_list().index)
+sync_status, data_stamp = ensure_market_data(all_tickers)
+if no_prices(sync_status, all_tickers):
+    st.error(NO_PRICES_BACKTEST)
+    stop_page()
 try:
     etfs, market, dtb3, cp, grid_start = resources(data_stamp)
-except Exception as exc:  # 沒下載資料時告訴使用者怎麼做
-    st.error(f"讀不到資料：{exc}\n\n請先執行 `.venv\\Scripts\\python -m src.data.update_all` 下載資料。")
+except Exception:  # 例如基準 SPY 沒下載到：同樣的說明；細節記在伺服器紀錄
+    logging.getLogger(__name__).exception("回測工具讀取資料失敗")
+    st.error(NO_PRICES_BACKTEST)
     stop_page()
 tickers = list(etfs.index)
 label_of = {t: f"{t}｜{etfs.loc[t, 'name']}" for t in tickers}

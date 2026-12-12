@@ -38,6 +38,7 @@ BACKUP_DIR = PROJECT_ROOT / "backup_data"
 MAX_AGE_HOURS = 24
 RETRIES = 3
 RETRY_WAIT_SECONDS = (3, 10)  # 第 1、2 次失敗後各等幾秒
+COOLDOWN_SECONDS = 60  # 價格下載全部重試都失敗後，這段時間內其他訪客開頁不再重試（被限流時重試只會更久）
 OFFLINE_ENV = "ETF_NO_DOWNLOAD"
 BACKUP_MARK = ".backup"
 
@@ -96,8 +97,10 @@ def needs_download(tickers: list[str], data_dir: Path = PRICES_DIR, series=SERIE
     """有任何價格或序列檔案缺少或過期（而且允許連網路）：頁面據此決定要不要顯示等待說明。"""
     if not downloads_allowed():
         return False
-    paths = [price_path(t, data_dir) for t in tickers] + [s.path for s in series]
-    return any(is_stale(p, max_age_hours) for p in paths)
+    prices = [price_path(t, data_dir) for t in tickers]
+    if in_cooldown():  # 剛失敗過、這次不會重試價格：只看匯率與利率
+        prices = []
+    return any(is_stale(p, max_age_hours) for p in prices + [s.path for s in series])
 
 
 # ---------- 價格：批次下載 ----------
@@ -138,6 +141,13 @@ def fetch_prices_batch(tickers: list[str], start: str = DEFAULT_START, download=
     return split_batch(raw, tickers)
 
 
+_last_price_failure = 0.0
+
+
+def in_cooldown(now: float | None = None) -> bool:
+    return (time.time() if now is None else now) - _last_price_failure < COOLDOWN_SECONDS
+
+
 def write_atomic(df: pd.DataFrame | pd.Series, path: Path) -> None:
     """先寫同資料夾的暫存檔再改名：其他人同時讀檔時，只會讀到舊檔或完整的新檔。"""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -149,9 +159,10 @@ def write_atomic(df: pd.DataFrame | pd.Series, path: Path) -> None:
 def sync_prices(tickers: list[str], data_dir: Path = PRICES_DIR, max_age_hours: float = MAX_AGE_HOURS,
                 download=None, sleep=time.sleep, status: SyncStatus | None = None) -> SyncStatus:
     """缺少或過期的價格批次下載；失敗的重試。下載失敗但本地有舊檔：繼續用舊檔。"""
+    global _last_price_failure
     status = status or SyncStatus()
     todo = [t for t in tickers if is_stale(price_path(t, data_dir), max_age_hours)]
-    if todo and downloads_allowed():
+    if todo and downloads_allowed() and not in_cooldown():
         for attempt in range(RETRIES):
             try:
                 got, todo = fetch_prices_batch(todo, download=download)
@@ -165,6 +176,8 @@ def sync_prices(tickers: list[str], data_dir: Path = PRICES_DIR, max_age_hours: 
                 break
             if attempt < RETRIES - 1:
                 sleep(RETRY_WAIT_SECONDS[min(attempt, len(RETRY_WAIT_SECONDS) - 1)])
+        if todo:
+            _last_price_failure = time.time()
     status.failed_tickers = [t for t in tickers if not price_path(t, data_dir).exists()]
     return status
 
