@@ -6,6 +6,8 @@
 import pandas as pd
 import streamlit as st
 
+from app.ui import stop_page
+
 from src.screener.table import (
     HIGHER_IS_BETTER,
     ascending_for,
@@ -53,7 +55,7 @@ except Exception as exc:  # 例如還沒下載資料又沒有網路：顯示怎�
         f"讀不到資料：{exc}\n\n"
         "請先在專案資料夾執行 `.venv\\Scripts\\python -m src.data.update_all` 下載資料，再重新整理本頁。"
     )
-    st.stop()
+    stop_page()
 view = currency_view(result.table, currency).reset_index()
 
 with col3:

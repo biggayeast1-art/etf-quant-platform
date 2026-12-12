@@ -7,6 +7,8 @@
 import pandas as pd
 import streamlit as st
 
+from app.ui import stop_page
+
 from src.backtest.market import load_market
 from src.backtest.robustness_report import full_start
 from src.data.rates import get_cp, get_dtb3
@@ -38,7 +40,7 @@ try:
     etfs, market, dtb3, cp, grid_start = resources()
 except Exception as exc:  # 沒下載資料時告訴使用者怎麼做
     st.error(f"讀不到資料：{exc}\n\n請先執行 `.venv\\Scripts\\python -m src.data.update_all` 下載資料。")
-    st.stop()
+    stop_page()
 tickers = list(etfs.index)
 label_of = {t: f"{t}｜{etfs.loc[t, 'name']}" for t in tickers}
 data_end = market.dates[-1]
@@ -126,12 +128,12 @@ if submitted:
 inputs: bt.ToolInputs | None = st.session_state.get("backtest_inputs")
 if inputs is None:
     st.info("選好設定後按「執行回測」。")
-    st.stop()
+    stop_page()
 try:
     run = cached_run(inputs, str(data_end.date()))
 except ValueError as exc:
     st.error(str(exc))
-    st.stop()
+    stop_page()
 
 # ---------- 結果 ----------
 st.divider()

@@ -164,15 +164,27 @@ def test_pages_work_without_data_folder(tmp_path):
 
 
 # ---------- 3-4 網站架構：頂部導覽列五項 ----------
-def test_main_navigation_and_footer():
+def footers(at: AppTest) -> list[str]:
+    return [e.proto.body for e in at.get("html") if e.proto.body.startswith("<footer")]
+
+
+@pytest.mark.parametrize("view", ["home", "planning", "backtest", "screener", "findings", "robustness"])
+def test_every_page_has_one_footer(view):
+    """每一頁都剛好一個頁尾，包含提早停止的頁面（回測工具還沒按「執行回測」、讀不到資料時）。"""
     at = AppTest.from_file(str(MAIN), default_timeout=180).run()
-    assert not at.exception, at.exception
-    assert any("首頁內容製作中" in c.value for c in at.caption)  # 預設頁是首頁
-    assert any("方法與原始碼（GitHub）" in getattr(e, "proto", None).body for e in at.get("html")
-               if "ui-footer" in getattr(e, "proto", None).body)
-    for view in ("planning", "backtest", "screener", "findings", "robustness"):
-        page = AppTest.from_file(str(MAIN), default_timeout=180).run().switch_page(f"views/{view}.py").run()
-        assert not page.exception, (view, page.exception)
+    if view != "home":
+        at = at.switch_page(f"views/{view}.py").run()
+    assert not at.exception, (view, at.exception)
+    found = footers(at)
+    assert len(found) == 1, (view, len(found))
+    assert "方法與原始碼（GitHub）" in found[0] and "價格截至" not in found[0]
+
+
+def test_views_do_not_call_st_stop():
+    """直接 st.stop() 會跳過 main.py 的頁尾；提早停止一律用 app.ui.stop_page()。"""
+    views = Path(__file__).resolve().parents[1] / "app" / "views"
+    offenders = [f.name for f in views.glob("*.py") if "st.stop(" in f.read_text(encoding="utf-8")]
+    assert offenders == []
 
 
 def test_main_navigation_layout():
@@ -186,3 +198,23 @@ def test_main_navigation_layout():
                 pages[k.value] = [kw.value.value for call in v.elts for kw in call.keywords if kw.arg == "title"]
     assert pages == {"": ["首頁", "規劃工具", "回測工具", "ETF 篩選器"], "研究方法": ["研究結論", "穩健性檢查"]}
     assert 'position="top"' in MAIN.read_text(encoding="utf-8")
+
+
+# ---------- 3-4 首頁 ----------
+def test_home_page_text_and_numbers():
+    at = AppTest.from_file(str(MAIN), default_timeout=180).run()  # 預設頁是首頁
+    assert not at.exception, at.exception
+    body = "".join(e.proto.body for e in at.get("html"))
+    for text in ("台灣人買美股 ETF，<br>該在意的是哪些事", "什麼時候開始、放多久，影響最大",
+                 "年化報酬可以差到 <strong class=\"ui-strong\">17.6 個百分點</strong>", "差距只有 0.4～0.6 個百分點",
+                 "投資 10 年，開始時間和購買途徑各差多少", "共 202 個", "長期持續的投入，對結果的影響最大",
+                 "想看看自己的情況"):
+        assert text in body, text
+    assert "width: 3.5%" in body and "width: 2.2%" in body
+
+
+def test_home_button_goes_to_planning():
+    at = AppTest.from_file(str(MAIN), default_timeout=180).run()
+    at.button(key="go_planning").click().run()
+    assert not at.exception, at.exception
+    assert any("投資規劃" in t.value for t in at.title)

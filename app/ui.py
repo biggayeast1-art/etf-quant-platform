@@ -14,7 +14,7 @@ from html import escape
 
 import streamlit as st
 
-from src.web.site import REPO_URL, footer_lines
+from src.web.site import FOOTER_LINES, REPO_URL
 
 # DESIGN.md 第 2 節
 PRIMARY = "#1F5FA8"
@@ -29,11 +29,14 @@ ROUTE_GAP_TEXT = "#A4560C"
 NOTE_BG, NOTE_BORDER, NOTE_TITLE, NOTE_TEXT = "#FFF6E5", "#F0D9AE", "#6B4200", "#4A3A1E"
 CONTENT_WIDTH = "1120px"
 CARD_KEY_PREFIX = "card-"
+CTA_KEY = "cta-"
 
 CSS = f"""
 <style>
 /* 內容最大寬度約 1120px（Streamlit 只有 736px 窄版與滿版兩種） */
-[data-testid="stMainBlockContainer"] {{ max-width: {CONTENT_WIDTH}; padding-top: 6rem; padding-bottom: 2rem;  /* 頂部導覽列約 56px 高 */ }}
+/* 寬度 1120px、左右 24px（實際內容 1072px，同設計圖）。
+   上方留白不覆寫：Streamlit 預設會依頂部導覽列留出空間（覆寫成固定值時，內容會被導覽列蓋住） */
+[data-testid="stMainBlockContainer"] {{ max-width: {CONTENT_WIDTH}; padding-left: 24px; padding-right: 24px; padding-bottom: 2rem; }}
 /* 標題旁自動出現的連結圖示 */
 [data-testid="stHeaderActionElements"] {{ display: none; }}
 /* 互動卡片：card_container() 產生的容器 */
@@ -54,6 +57,34 @@ div[class*="st-key-{CARD_KEY_PREFIX}"] {{
 .ui-footer {{ border-top: 1px solid {BORDER}; margin-top: 48px; padding-top: 24px; display: flex;
              flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.7; color: {TEXT_MUTED}; }}
 .ui-footer p {{ margin: 0; }}
+/* 首頁：大標題區、兩欄卡片、白底區塊、長條圖、前往規劃工具 */
+.ui-hero {{ display: flex; flex-direction: column; gap: 16px; max-width: 760px; }}
+.ui-hero h1 {{ margin: 0; padding: 0; font-size: 44px; line-height: 1.25; font-weight: 700; color: {TEXT}; }}
+.ui-hero .ui-lead {{ font-size: 18px; color: {TEXT_BODY}; }}
+.ui-stack {{ display: flex; flex-direction: column; gap: 56px; }}
+.ui-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 20px; }}
+.ui-card .ui-strong {{ font-size: 21px; }}
+.ui-panel {{ background: {CARD_BG}; border: 1px solid {BORDER}; border-radius: 12px; padding: 36px 32px;
+            display: flex; flex-direction: column; gap: 24px; }}
+.ui-panel h2 {{ margin: 0; padding: 0; font-size: 24px; font-weight: 700; color: {TEXT}; }}
+.ui-panel p {{ margin: 0; font-size: 15px; line-height: 1.7; color: {TEXT_BODY}; }}
+.ui-panel p.ui-muted {{ color: {TEXT_MUTED}; }}
+.ui-bars {{ display: flex; flex-direction: column; gap: 18px; }}
+.ui-bar {{ display: grid; grid-template-columns: 220px minmax(0, 1fr) 72px; align-items: center; gap: 16px; }}
+.ui-bar-label {{ font-size: 15px; color: {TEXT}; }}
+.ui-bar-track {{ height: 28px; background: #F0F2F5; border-radius: 6px; }}
+.ui-bar-fill {{ height: 100%; border-radius: 6px; }}
+.ui-bar-value {{ font-size: 18px; font-weight: 700; text-align: right; }}
+@media (max-width: 640px) {{
+  .ui-hero h1 {{ font-size: 32px; }}
+  .ui-bar {{ grid-template-columns: minmax(0, 1fr) 56px; gap: 8px 12px; }}
+  .ui-bar-label {{ grid-column: 1 / -1; }}
+}}
+div[class*="st-key-{CTA_KEY}"] {{ background: {PRIMARY_LIGHT}; border-radius: 12px; padding: 32px; margin-top: 40px; }}
+div[class*="st-key-{CTA_KEY}"] h2 {{ margin: 0; padding: 0; font-size: 22px; font-weight: 700; color: {TEXT}; }}
+div[class*="st-key-{CTA_KEY}"] p {{ margin: 0; font-size: 15px; line-height: 1.7; color: {TEXT_BODY}; }}
+div[class*="st-key-{CTA_KEY}"] button {{ min-height: 48px; padding: 0 28px; }}
+div[class*="st-key-{CTA_KEY}"] button p {{ font-size: 16px; font-weight: 700; color: #FFFFFF; }}
 .ui-footer a {{ color: {PRIMARY}; text-decoration: none; }}
 </style>
 """
@@ -96,14 +127,21 @@ def page_header(title: str, lead: str | None = None, eyebrow: str | None = None)
         st.html(f'<p class="ui-lead">{escape(lead)}</p>')
 
 
+def cta_container(key: str):
+    """淡藍底的行動區塊（例如首頁的「前往規劃工具」）：裡面放文字與 Streamlit 按鈕，按鈕才能在網站內切換頁面。"""
+    # 水平排列、兩端對齊、窄螢幕換行（等同設計圖的 flex + space-between + wrap）
+    return st.container(key=CTA_KEY + key, horizontal=True, horizontal_alignment="distribute",
+                        vertical_alignment="center", wrap=True, gap="medium")
+
+
 def card_container(key: str):
     """有互動元件的卡片：with card_container("controls"): ...（CSS 依 key 前綴套白底、邊框與內距）。"""
     return st.container(key=CARD_KEY_PREFIX + key)
 
 
 def footer_html(lines: tuple[str, ...] | None = None) -> str:
-    """頁尾：免責聲明集中在這裡；資料來源與日期放第二行，最後接 GitHub 連結。"""
-    lines = lines or footer_lines()
+    """頁尾：免責聲明集中在這裡；資料來源放第二行，最後接 GitHub 連結。頁面可傳入自己的頁尾文字（例如規劃工具多一行推估說明）。"""
+    lines = lines or FOOTER_LINES
     *head, last = [escape(x) for x in lines]
     link = f'<a href="{REPO_URL}" target="_blank">方法與原始碼（GitHub）</a>'
     body = "".join(f"<p>{x}</p>" for x in head) + f"<p>{last}｜{link}</p>"
@@ -112,3 +150,13 @@ def footer_html(lines: tuple[str, ...] | None = None) -> str:
 
 def footer(lines: tuple[str, ...] | None = None) -> None:
     st.html(footer_html(lines))
+
+
+def stop_page() -> None:
+    """取代 st.stop()：先輸出頁尾再停止。
+
+    main.py 在頁面執行完後才輸出頁尾；頁面若直接 st.stop()，後面的頁尾就不會執行。
+    也不能用 try/finally 補輸出：st.stop() 送出停止要求後，之後每個元件輸出時都會再次中止。
+    """
+    footer()
+    st.stop()
