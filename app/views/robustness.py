@@ -5,9 +5,11 @@
 
 import streamlit as st
 
+from app.ui import card_container, page_header, set_footer
 from src.research.snapshot import load
 from src.web import research as rs
 from src.web.charts import bar_chart, histogram_with_marker, scatter
+from src.web.site import DISCLAIMER, SOURCES
 
 PRESETS = {"mainstream": "主流成本", "conservative": "保守成本"}
 
@@ -27,10 +29,11 @@ def cached(version: str | None = None):
 
 
 data = cached()
-st.title("穩健性檢查")
-st.info(data["note"])
-preset = st.radio("成本情境", list(PRESETS), format_func=PRESETS.get, horizontal=True)
-st.caption("保守成本的最低交易金額是 1,000 美元，等權重每月的小額調整多半不交易，所以保守 vs 主流的差異也包含交易行為的改變。")
+page_header("穩健性檢查")
+set_footer((DISCLAIMER, data["note"], SOURCES))  # 資料日期與結果版本放頁尾（不放頁首提示框）
+with card_container("preset"):
+    preset = st.radio("成本情境", list(PRESETS), format_func=PRESETS.get, horizontal=True)
+    st.caption("保守成本的最低交易金額是 1,000 美元，等權重每月的小額調整多半不交易，所以保守 vs 主流的差異也包含交易行為的改變。")
 
 tab1, tab2, tab3, tab4, tab5 = st.tabs(["參數網格", "樣本內／外", "滾動起點", "逐一移除標的", "60/40 再平衡"])
 
@@ -43,7 +46,7 @@ with tab1:
         f"贏過同標的池等權重的組合：{s['贏過等權重比例']:.0%}。"
     )
     st.altair_chart(histogram_with_marker(g["Sharpe"], s["事先固定"], "72 組參數的 Sharpe 分布（紅線 = 事先固定）",
-                                          "Sharpe（美元）", "事先固定 12-1／前 3"), use_container_width=True)
+                                          "Sharpe（美元）", "事先固定 12-1／前 3"), width="stretch")
     t = data["tests"][data["tests"]["成本"] == preset]
     st.markdown("**參數差異是否只是運氣**（Memmel 檢定，|z| < 2 = 無法區分）")
     st.dataframe(t[["檢定", "A", "B", "z"]], hide_index=True, column_config={"z": st.column_config.NumberColumn(format="%.2f")})
@@ -69,13 +72,13 @@ with tab2:
     )
     plot = g.assign(標記=g.index.isin([best, rs.PREFIXED_NAME]))
     st.altair_chart(scatter(plot, "樣本內 Sharpe", "樣本外 Sharpe", "標記", "樣本內 vs 樣本外 Sharpe（紅點 = 樣本內最佳、事先固定）"),
-                    use_container_width=True)
+                    width="stretch")
     st.caption("如果樣本內好的參數在樣本外也好，點會沿著右上方排列；實際上幾乎沒有關係。")
 
 with tab3:
     r = data["rolling"][preset]
     st.markdown("每年 1 月為起點的 10 年期（2006～2016 共 11 個起點）。相鄰期間共用 9 年，只能描述，不能當成獨立的證據。")
-    st.altair_chart(bar_chart(r, "起點", "Sharpe", "策略", "各起點 10 年期的 Sharpe（美元）"), use_container_width=True)
+    st.altair_chart(bar_chart(r, "起點", "Sharpe", "策略", "各起點 10 年期的 Sharpe（美元）"), width="stretch")
     st.markdown("**絕對動能是否降低最大回撤**")
     st.dataframe(rs.absolute_momentum_table(r), column_config={
         c: st.column_config.NumberColumn(format="percent") for c in ("動能", "動能＋絕對動能", "SPY")} | {
@@ -90,7 +93,7 @@ with tab4:
     st.markdown("事先固定的 12-1／前 3，每次從 9 檔標的池拿掉一檔重跑（等權重也拿掉同一檔），主流成本、2005-12 起。")
     plot = loo.drop("（全部 9 檔）").reset_index().rename(columns={"拿掉": "拿掉的標的"})
     st.altair_chart(bar_chart(plot, "拿掉的標的", "動能−等權重", None, "拿掉後「動能 − 等權重」的 Sharpe 差（低於 0 = 輸給等權重）"),
-                    use_container_width=True)
+                    width="stretch")
     st.dataframe(loo, column_config={c: st.column_config.NumberColumn(format="%+.3f") for c in loo.columns})
 
 with tab5:

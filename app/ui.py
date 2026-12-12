@@ -198,11 +198,9 @@ def note(title: str, body: str) -> None:
 
 def page_header(title: str, lead: str | None = None, eyebrow: str | None = None) -> None:
     """頁面標題：可選的上方小字（主色）、標題、說明（次要文字）。"""
-    if eyebrow:
-        st.html(f'<p class="ui-eyebrow">{escape(eyebrow)}</p>')
-    st.title(title)
-    if lead:
-        st.html(f'<p class="ui-lead">{escape(lead)}</p>')
+    top = f'<p class="ui-eyebrow">{escape(eyebrow)}</p>' if eyebrow else ""
+    body = f"<p>{escape(lead)}</p>" if lead else ""
+    st.html(f'<section class="ui-page-head">{top}<h1>{escape(title)}</h1>{body}</section>')
 
 
 def cta_container(key: str):

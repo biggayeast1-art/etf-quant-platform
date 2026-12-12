@@ -6,7 +6,7 @@
 import pandas as pd
 import streamlit as st
 
-from app.ui import stop_page
+from app.ui import card_container, page_header, stop_page
 
 from src.screener.table import (
     HIGHER_IS_BETTER,
@@ -37,42 +37,42 @@ def cached_screener(years: int):
     return load_screener(years)
 
 
-st.title("美股 ETF 篩選器")
-st.caption("以台灣投資人視角比較美股 ETF：同一段期間、可切換美元／新台幣計價")
+page_header("美股 ETF 篩選器", "以台灣投資人視角比較美股 ETF：同一段期間、可切換美元／新台幣計價")
 
 # ---------- 控制項 ----------
-col1, col2, col3 = st.columns([1, 1, 2])
-with col1:
-    years = st.selectbox("期間（年）", YEAR_OPTIONS, index=YEAR_OPTIONS.index(10))
-with col2:
-    currency_label = st.radio("計價幣別", ["新台幣", "美元"], horizontal=True)
-    currency = "TWD" if currency_label == "新台幣" else "USD"
+with card_container("screener"):
+    col1, col2, col3 = st.columns([1, 1, 2])
+    with col1:
+        years = st.selectbox("期間（年）", YEAR_OPTIONS, index=YEAR_OPTIONS.index(10))
+    with col2:
+        currency_label = st.radio("計價幣別", ["新台幣", "美元"], horizontal=True)
+        currency = "TWD" if currency_label == "新台幣" else "USD"
 
-try:
-    result = cached_screener(years)
-except Exception as exc:  # 例如還沒下載資料又沒有網路：顯示怎麼解決，而不是一大段錯誤訊息
-    st.error(
-        f"讀不到資料：{exc}\n\n"
-        "請先在專案資料夾執行 `.venv\\Scripts\\python -m src.data.update_all` 下載資料，再重新整理本頁。"
-    )
-    stop_page()
-view = currency_view(result.table, currency).reset_index()
+    try:
+        result = cached_screener(years)
+    except Exception as exc:  # 例如還沒下載資料又沒有網路：顯示怎麼解決，而不是一大段錯誤訊息
+        st.error(
+            f"讀不到資料：{exc}\n\n"
+            "請先在專案資料夾執行 `.venv\\Scripts\\python -m src.data.update_all` 下載資料，再重新整理本頁。"
+        )
+        stop_page()
+    view = currency_view(result.table, currency).reset_index()
 
-with col3:
-    all_categories = list(dict.fromkeys(view["category"]))  # 保留清單裡的順序
-    categories = st.multiselect("類別（不選＝全部）", all_categories, placeholder="全部類別")
+    with col3:
+        all_categories = list(dict.fromkeys(view["category"]))  # 保留清單裡的順序
+        categories = st.multiselect("類別（不選＝全部）", all_categories, placeholder="全部類別")
 
-col4, col5, col6 = st.columns([1, 1, 2])
-with col4:
-    sort_label = st.selectbox("排序依據", list(SORT_OPTIONS))
-    sort_by = SORT_OPTIONS[sort_label]
-with col5:
-    if sort_by in HIGHER_IS_BETTER:
-        best_first = st.radio("排序方向", ["最好的在前", "最差的在前"], horizontal=True) == "最好的在前"
-    else:
-        best_first = st.radio("排序方向", ["A → Z", "Z → A"], horizontal=True) == "A → Z"
-with col6:
-    st.caption(SORT_HINTS.get(sort_by, ""))
+    col4, col5, col6 = st.columns([1, 1, 2])
+    with col4:
+        sort_label = st.selectbox("排序依據", list(SORT_OPTIONS))
+        sort_by = SORT_OPTIONS[sort_label]
+    with col5:
+        if sort_by in HIGHER_IS_BETTER:
+            best_first = st.radio("排序方向", ["最好的在前", "最差的在前"], horizontal=True) == "最好的在前"
+        else:
+            best_first = st.radio("排序方向", ["A → Z", "Z → A"], horizontal=True) == "A → Z"
+    with col6:
+        st.caption(SORT_HINTS.get(sort_by, ""))
 
 table = filter_and_sort(view, categories, sort_by, ascending_for(sort_by, best_first))
 

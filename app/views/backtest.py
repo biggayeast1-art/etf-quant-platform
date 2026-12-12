@@ -7,7 +7,7 @@
 import pandas as pd
 import streamlit as st
 
-from app.ui import stop_page
+from app.ui import card_container, page_header, stop_page
 
 from src.backtest.market import load_market
 from src.backtest.robustness_report import full_start
@@ -45,75 +45,75 @@ tickers = list(etfs.index)
 label_of = {t: f"{t}｜{etfs.loc[t, 'name']}" for t in tickers}
 data_end = market.dates[-1]
 
-st.title("回測工具")
-st.caption(f"價格資料截至 {data_end:%Y-%m-%d}。訊號在收盤後產生、最快隔天成交；成本、匯率、股息預扣稅都計入。"
-           "結果只是過去一段歷史，不構成投資建議。")
+page_header("回測工具", f"價格資料截至 {data_end:%Y-%m-%d}。訊號在收盤後產生、最快隔天成交；成本、匯率、股息預扣稅都計入。"
+                       "結果只是過去一段歷史，不構成投資建議。")
 
-c1, c2 = st.columns(2)
-kind = c1.radio("策略", ["single", "weights", "momentum"], horizontal=True,
-                format_func={"single": "單一 ETF 買進持有", "weights": "自訂權重組合", "momentum": "動能輪動"}.get)
-mode = c2.radio("投入方式", ["lump", "dca"], horizontal=True, format_func={"lump": "單筆投入", "dca": "每月定期定額"}.get)
+with card_container("backtest"):
+    c1, c2 = st.columns(2)
+    kind = c1.radio("策略", ["single", "weights", "momentum"], horizontal=True,
+                    format_func={"single": "單一 ETF 買進持有", "weights": "自訂權重組合", "momentum": "動能輪動"}.get)
+    mode = c2.radio("投入方式", ["lump", "dca"], horizontal=True, format_func={"lump": "單筆投入", "dca": "每月定期定額"}.get)
 
-with st.form("inputs"):
-    # ---------- 策略 ----------
-    if kind == "single":
-        ticker = st.selectbox("ETF", tickers, index=tickers.index("SPY"), format_func=label_of.get)
-        spec = StrategySpec("single", weights=((ticker, 1.0),))
-    elif kind == "weights":
-        st.markdown("**權重**（只能選現有 ETF 清單內的代號，總和必須是 100%）")
-        rows = st.data_editor(
-            pd.DataFrame({"ETF": ["SPY", "IEF"], "權重（%）": [60.0, 40.0]}), num_rows="dynamic", hide_index=True,
-            column_config={"ETF": st.column_config.SelectboxColumn(options=tickers, required=True),
-                           "權重（%）": st.column_config.NumberColumn(min_value=0.0, max_value=100.0, step=1.0, required=True)},
-        )
-        r1, r2 = st.columns(2)
-        rebalance = r1.selectbox("再平衡", list(REBALANCE), format_func=REBALANCE.get, index=2)
-        band = r2.slider("偏離門檻（只在「偏離超過門檻」時使用）", 1, 20, 5, format="%d%%") / 100
-        rows = rows.dropna()
-        spec = StrategySpec("weights", weights=tuple((str(t), float(w) / 100) for t, w in zip(rows["ETF"], rows["權重（%）"])),
-                            rebalance=rebalance, band=band)
-    else:
-        m1, m2, m3 = st.columns(3)
-        lookback = m1.selectbox("回看月數", list(range(1, 13)), index=11)
-        skip = m2.selectbox("跳過最近幾個月", [0, 1, 2], index=1)
-        top_n = m3.selectbox("持有檔數", list(range(1, 9)), index=2)
-        m4, m5, m6 = st.columns(3)
-        bond = m4.radio("標的池中的債券", ["IEF", "TLT"], horizontal=True)
-        reset = m5.checkbox("每月調回等權重", value=True, disabled=(mode == "dca"),
-                            help="不勾 = 繼續入選的部位任其漂移、只換掉變動的。定期定額只能用「每月調回」（否則新入金會閒置）。")
-        absolute = m6.checkbox("絕對動能（弱於 SHY 時改持有 SHY）")
-        spec = StrategySpec("momentum", lookback=lookback, skip=skip, top_n=top_n, bond=bond,
-                            reset=reset or mode == "dca", absolute=absolute)
-        st.caption("標的池：SPY、QQQ、VTV、IWM、EFA、EEM、IEF（或 TLT）、GLD、VNQ。每月最後一個交易日收盤決定，下個月第一個交易日成交。")
+    with st.form("inputs", border=False):  # 外層已是白底卡片，表單不再加框
+        # ---------- 策略 ----------
+        if kind == "single":
+            ticker = st.selectbox("ETF", tickers, index=tickers.index("SPY"), format_func=label_of.get)
+            spec = StrategySpec("single", weights=((ticker, 1.0),))
+        elif kind == "weights":
+            st.markdown("**權重**（只能選現有 ETF 清單內的代號，總和必須是 100%）")
+            rows = st.data_editor(
+                pd.DataFrame({"ETF": ["SPY", "IEF"], "權重（%）": [60.0, 40.0]}), num_rows="dynamic", hide_index=True,
+                column_config={"ETF": st.column_config.SelectboxColumn(options=tickers, required=True),
+                               "權重（%）": st.column_config.NumberColumn(min_value=0.0, max_value=100.0, step=1.0, required=True)},
+            )
+            r1, r2 = st.columns(2)
+            rebalance = r1.selectbox("再平衡", list(REBALANCE), format_func=REBALANCE.get, index=2)
+            band = r2.slider("偏離門檻（只在「偏離超過門檻」時使用）", 1, 20, 5, format="%d%%") / 100
+            rows = rows.dropna()
+            spec = StrategySpec("weights", weights=tuple((str(t), float(w) / 100) for t, w in zip(rows["ETF"], rows["權重（%）"])),
+                                rebalance=rebalance, band=band)
+        else:
+            m1, m2, m3 = st.columns(3)
+            lookback = m1.selectbox("回看月數", list(range(1, 13)), index=11)
+            skip = m2.selectbox("跳過最近幾個月", [0, 1, 2], index=1)
+            top_n = m3.selectbox("持有檔數", list(range(1, 9)), index=2)
+            m4, m5, m6 = st.columns(3)
+            bond = m4.radio("標的池中的債券", ["IEF", "TLT"], horizontal=True)
+            reset = m5.checkbox("每月調回等權重", value=True, disabled=(mode == "dca"),
+                                help="不勾 = 繼續入選的部位任其漂移、只換掉變動的。定期定額只能用「每月調回」（否則新入金會閒置）。")
+            absolute = m6.checkbox("絕對動能（弱於 SHY 時改持有 SHY）")
+            spec = StrategySpec("momentum", lookback=lookback, skip=skip, top_n=top_n, bond=bond,
+                                reset=reset or mode == "dca", absolute=absolute)
+            st.caption("標的池：SPY、QQQ、VTV、IWM、EFA、EEM、IEF（或 TLT）、GLD、VNQ。每月最後一個交易日收盤決定，下個月第一個交易日成交。")
 
-    # ---------- 期間與金額 ----------
-    p1, p2, p3 = st.columns(3)
-    period = p1.radio("期間", ["5", "10", "20", "custom"], index=1, horizontal=True,
-                      format_func=lambda p: "自訂" if p == "custom" else f"近 {p} 年")
-    start_custom = p2.date_input("自訂起始日", value=pd.Timestamp("2010-01-01"), min_value=market.dates[0], max_value=data_end)
-    end_custom = p3.date_input("自訂結束日", value=data_end, min_value=market.dates[0], max_value=data_end)
-    a1, a2 = st.columns(2)
-    default_amount = 10_000 if mode == "dca" else 1_000_000
-    amount = a1.number_input("每月投入（新台幣）" if mode == "dca" else "投入金額（新台幣）",
-                             min_value=1_000, max_value=100_000_000, value=default_amount, step=1_000)
-    execution = a2.radio("成交時點", list(EXECUTION_LABELS), format_func=EXECUTION_LABELS.get, horizontal=True)
+        # ---------- 期間與金額 ----------
+        p1, p2, p3 = st.columns(3)
+        period = p1.radio("期間", ["5", "10", "20", "custom"], index=1, horizontal=True,
+                          format_func=lambda p: "自訂" if p == "custom" else f"近 {p} 年")
+        start_custom = p2.date_input("自訂起始日", value=pd.Timestamp("2010-01-01"), min_value=market.dates[0], max_value=data_end)
+        end_custom = p3.date_input("自訂結束日", value=data_end, min_value=market.dates[0], max_value=data_end)
+        a1, a2 = st.columns(2)
+        default_amount = 10_000 if mode == "dca" else 1_000_000
+        amount = a1.number_input("每月投入（新台幣）" if mode == "dca" else "投入金額（新台幣）",
+                                 min_value=1_000, max_value=100_000_000, value=default_amount, step=1_000)
+        execution = a2.radio("成交時點", list(EXECUTION_LABELS), format_func=EXECUTION_LABELS.get, horizontal=True)
 
-    # ---------- 成本 ----------
-    with st.expander("成本與稅（預設：主流成本、股息預扣稅 30%）"):
-        preset = st.radio("手續費情境", list(bt.COST_LABELS), format_func=bt.COST_LABELS.get, horizontal=True)
-        k1, k2, k3, k4, k5 = st.columns(5)
-        rate = k1.number_input("手續費率（%）", 0.0, 2.0, 0.1, 0.01, disabled=preset != "custom")
-        minimum = k2.number_input("最低手續費（美元）", 0.0, 100.0, 0.0, 1.0, disabled=preset != "custom")
-        slippage = k3.number_input("滑價（bps，每邊）", 0.0, 100.0, 5.0, 1.0, disabled=preset != "custom")
-        spread = k4.number_input("換匯價差（%）", 0.0, 2.0, 0.2, 0.05, disabled=preset != "custom")
-        tax = k5.number_input("股息預扣稅（%）", 0.0, 100.0, 30.0, 1.0, disabled=preset != "custom")
-        st.markdown("逐檔覆寫預扣稅率（例如債券 ETF 的利息部分可能免扣，各券商處理不同）")
-        overrides = st.data_editor(
-            pd.DataFrame({"ETF": pd.Series([], dtype=str), "稅率（%）": pd.Series([], dtype=float)}), num_rows="dynamic",
-            hide_index=True, column_config={"ETF": st.column_config.SelectboxColumn(options=tickers, required=True),
-                                             "稅率（%）": st.column_config.NumberColumn(min_value=0.0, max_value=100.0, required=True)},
-        ).dropna()
-    submitted = st.form_submit_button("執行回測", type="primary")
+        # ---------- 成本 ----------
+        with st.expander("成本與稅（預設：主流成本、股息預扣稅 30%）"):
+            preset = st.radio("手續費情境", list(bt.COST_LABELS), format_func=bt.COST_LABELS.get, horizontal=True)
+            k1, k2, k3, k4, k5 = st.columns(5)
+            rate = k1.number_input("手續費率（%）", 0.0, 2.0, 0.1, 0.01, disabled=preset != "custom")
+            minimum = k2.number_input("最低手續費（美元）", 0.0, 100.0, 0.0, 1.0, disabled=preset != "custom")
+            slippage = k3.number_input("滑價（bps，每邊）", 0.0, 100.0, 5.0, 1.0, disabled=preset != "custom")
+            spread = k4.number_input("換匯價差（%）", 0.0, 2.0, 0.2, 0.05, disabled=preset != "custom")
+            tax = k5.number_input("股息預扣稅（%）", 0.0, 100.0, 30.0, 1.0, disabled=preset != "custom")
+            st.markdown("逐檔覆寫預扣稅率（例如債券 ETF 的利息部分可能免扣，各券商處理不同）")
+            overrides = st.data_editor(
+                pd.DataFrame({"ETF": pd.Series([], dtype=str), "稅率（%）": pd.Series([], dtype=float)}), num_rows="dynamic",
+                hide_index=True, column_config={"ETF": st.column_config.SelectboxColumn(options=tickers, required=True),
+                                                 "稅率（%）": st.column_config.NumberColumn(min_value=0.0, max_value=100.0, required=True)},
+            ).dropna()
+        submitted = st.form_submit_button("執行回測", type="primary")
 
 if submitted:
     if period == "custom":
@@ -144,8 +144,8 @@ st.caption(f"期間 {run.start:%Y-%m-%d} ～ {run.end:%Y-%m-%d}（{run.years:.1f
            f"{bt.COST_LABELS[inputs.costs.preset]}成本"
            + ("｜動能的起始日對到當天或之前最後一個月底" if s.kind == "momentum" else ""))
 if s.kind in ("single", "weights"):
-    st.warning(f"⚠️ {bt.HINDSIGHT_WARNING}。")
-    st.page_link(FINDINGS_PAGE, label="看研究結論：哪些差異無法和運氣區分", icon="📖")
+    st.warning(f"{bt.HINDSIGHT_WARNING}。")
+    st.page_link(FINDINGS_PAGE, label="看研究結論：哪些差異無法和運氣區分")
 for w in bt.warnings_for(run):
     st.warning(w)
 
@@ -158,11 +158,11 @@ units = pd.DataFrame({run.strategy.strategy_name: run.strategy.unit_values(curre
 colors = bt.chart_colors(run.strategy.strategy_name, benchmark_label)
 st.altair_chart(line_chart(units, "單位淨值（時間加權，期初 = 1；定期定額也排除入金的影響）", "單位淨值", log=log,
                            colors=colors),
-                use_container_width=True)
+                width="stretch")
 marks = bt.drawdown_marks(units.iloc[:, 0].dropna())
 st.altair_chart(drawdown_chart(units.apply(drawdown_series), marks, "回撤（紅底：策略最大回撤；灰底：策略最長回本期間）",
                                colors=colors),
-                use_container_width=True)
+                width="stretch")
 
 st.markdown(f"**{bt.metrics_title(currency)}**")
 table = bt.metrics_table(run, currency, dtb3, cp)
@@ -197,4 +197,4 @@ if s.kind == "momentum":
         st.markdown(f"- {line}")
     if check.warning:
         st.warning(check.warning)
-    st.page_link("views/robustness.py", label="看完整的參數網格與樣本外結果", icon="🔬")
+    st.page_link("views/robustness.py", label="看完整的參數網格與樣本外結果")

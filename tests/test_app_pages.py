@@ -17,7 +17,10 @@ def page(name: str) -> AppTest:
 def test_research_pages_render(name):
     at = page(name).run()
     assert not at.exception, at.exception
-    assert any("資料" in i.value and "版本" in i.value for i in at.info)  # 顯示資料截至日期與版本
+    assert not at.info  # 頁首提示框已拿掉
+    page_at = AppTest.from_file(str(MAIN), default_timeout=180).run().switch_page(f"views/{name}.py").run()
+    footer = next(e.proto.body for e in page_at.get("html") if e.proto.body.startswith("<footer"))
+    assert "價格截至" in footer and "結果版本" in footer  # 資料日期與結果版本放頁尾
 
 
 def test_findings_page_groups_and_status():
@@ -213,7 +216,9 @@ def test_every_page_has_one_footer(view):
     assert not at.exception, (view, at.exception)
     found = footers(at)
     assert len(found) == 1, (view, len(found))
-    assert "方法與原始碼（GitHub）" in found[0] and "價格截至" not in found[0]
+    assert "方法與原始碼（GitHub）" in found[0]
+    if view not in ("findings", "robustness"):  # 全站共用的頁尾不放日期；研究頁用自己的頁尾，放結果版本與資料日期
+        assert "價格截至" not in found[0]
 
 
 def test_views_do_not_call_st_stop():
