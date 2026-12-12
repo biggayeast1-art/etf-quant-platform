@@ -30,6 +30,7 @@ NOTE_BG, NOTE_BORDER, NOTE_TITLE, NOTE_TEXT = "#FFF6E5", "#F0D9AE", "#6B4200", "
 CONTENT_WIDTH = "1120px"
 CARD_KEY_PREFIX = "card-"
 CTA_KEY = "cta-"
+FOOTER_STATE_KEY = "_page_footer"  # 頁面自己的頁尾文字（main.py 每次執行前清除）
 
 CSS = f"""
 <style>
@@ -47,7 +48,11 @@ div[class*="st-key-{CARD_KEY_PREFIX}"] {{
            display: flex; flex-direction: column; gap: 12px; }}
 .ui-card h2 {{ margin: 0; font-size: 20px; line-height: 1.5; font-weight: 700; color: {TEXT}; }}
 .ui-card p {{ margin: 0; font-size: 15px; line-height: 1.85; color: {TEXT_BODY}; }}
-.ui-strong {{ color: {PRIMARY}; font-weight: 700; }}
+.ui-strong {{ color: {PRIMARY}; font-weight: 700; line-height: 1; }}  /* 放大的數字不撐高所在那一行 */
+/* 斷行：標題與標語平均分配各行，段落避免最後一行只剩一兩個字 */
+[data-testid="stMain"] h1, [data-testid="stMain"] h2, [data-testid="stMain"] h3, .ui-eyebrow {{ text-wrap: balance; }}
+[data-testid="stMain"] p, [data-testid="stMain"] li {{ text-wrap: pretty; }}
+[data-testid="stMain"] p.ui-eyebrow {{ text-wrap: balance; }}  /* 標語是段落元素，要蓋過上一行 */
 .ui-eyebrow {{ margin: 0; font-size: 14px; font-weight: 500; color: {PRIMARY}; letter-spacing: 0.04em; }}
 .ui-lead {{ margin: 0; font-size: 16px; line-height: 1.7; color: {TEXT_MUTED}; }}
 .ui-note {{ background: {NOTE_BG}; border: 1px solid {NOTE_BORDER}; border-radius: 12px; padding: 24px 28px;
@@ -80,6 +85,77 @@ div[class*="st-key-{CARD_KEY_PREFIX}"] {{
   .ui-bar {{ grid-template-columns: minmax(0, 1fr) 56px; gap: 8px 12px; }}
   .ui-bar-label {{ grid-column: 1 / -1; }}
 }}
+/* 規劃工具：頁首、白底區塊、數字框、倍數圖、途徑卡片 */
+.ui-page-head {{ display: flex; flex-direction: column; gap: 10px; }}
+.ui-page-head h1 {{ margin: 0; padding: 0; font-size: 34px; line-height: 1.3; font-weight: 700; color: {TEXT}; }}
+.ui-page-head p {{ margin: 0; font-size: 16px; line-height: 1.7; color: {TEXT_MUTED}; }}
+.ui-sections {{ display: flex; flex-direction: column; gap: 32px; margin-bottom: 16px; }}
+.ui-section {{ background: {CARD_BG}; border: 1px solid {BORDER}; border-radius: 12px; padding: 32px;
+              display: flex; flex-direction: column; gap: 28px; }}
+.ui-section-head {{ display: flex; flex-direction: column; gap: 6px; }}
+.ui-section-head .ui-kicker {{ margin: 0; font-size: 14px; font-weight: 500; color: {PRIMARY}; }}
+.ui-section h2 {{ margin: 0; padding: 0; font-size: 24px; line-height: 1.4; font-weight: 700; color: {TEXT}; }}
+.ui-section h3 {{ margin: 0; padding: 0; font-size: 17px; font-weight: 700; color: {TEXT}; }}
+.ui-section p {{ margin: 0; font-size: 15px; line-height: 1.7; color: {TEXT_BODY}; }}
+.ui-section p.ui-small {{ font-size: 14px; color: {TEXT_MUTED}; }}
+.ui-tiles {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }}
+.ui-tile {{ background: #F7F8FA; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 4px; }}
+.ui-tile span {{ font-size: 14px; color: {TEXT_MUTED}; }}
+.ui-tile span.ui-tile-value {{ font-size: 30px; font-weight: 700; color: {TEXT}; line-height: 1.4; }}
+.ui-tile.ui-main {{ background: {PRIMARY_LIGHT}; }}
+.ui-tile.ui-main span {{ color: {TEXT_BODY}; }}
+.ui-tile.ui-main span.ui-tile-value {{ color: {PRIMARY}; }}
+.ui-mult {{ display: flex; flex-direction: column; gap: 14px; }}
+.ui-mult-row {{ display: grid; grid-template-columns: 56px minmax(0, 1fr) 150px; gap: 12px; align-items: center; }}
+.ui-mult-row.ui-axis {{ font-size: 13px; color: {TEXT_MUTED}; }}
+.ui-mult-row.ui-selected {{ background: #F4F8FD; margin: 0 -8px; padding: 6px 8px; border-radius: 6px; }}
+.ui-mult-label {{ font-size: 15px; color: {TEXT}; }}
+.ui-mult-value {{ font-size: 14px; color: {TEXT_BODY}; }}
+.ui-selected .ui-mult-label {{ font-weight: 700; }}
+.ui-selected .ui-mult-value {{ color: {TEXT}; font-weight: 500; }}
+.ui-mult-track {{ position: relative; height: 22px; background: #F0F2F5; border-radius: 4px; }}
+.ui-selected .ui-mult-track {{ background: #E6EAF0; }}
+.ui-mult-axis {{ position: relative; height: 18px; }}
+.ui-mult-axis > span {{ position: absolute; transform: translateX(-50%); white-space: nowrap; }}
+.ui-narrow {{ display: none; }}
+.ui-legend {{ display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 13px; color: {TEXT_MUTED}; }}
+.ui-legend > span {{ display: inline-flex; align-items: center; gap: 6px; }}
+.ui-routes {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }}
+.ui-route {{ border: 1px solid {BORDER}; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 8px; }}
+.ui-route.ui-pick {{ border: 2px solid {PRIMARY}; }}
+.ui-route.ui-tie {{ border: 2px solid #9DB9DD; }}
+.ui-route .ui-badge {{ align-self: flex-start; font-size: 12px; font-weight: 700; color: #FFFFFF; background: {PRIMARY};
+                      border-radius: 4px; padding: 2px 8px; }}
+.ui-route.ui-tie .ui-badge {{ color: {PRIMARY}; background: {PRIMARY_LIGHT}; }}
+.ui-route .ui-route-title {{ font-size: 17px; font-weight: 700; color: {TEXT}; }}
+.ui-route .ui-route-title.ui-no-badge {{ margin-top: 26px; }}
+.ui-route .ui-route-desc {{ font-size: 14px; line-height: 1.6; color: {TEXT_MUTED}; }}
+.ui-route .ui-route-delta {{ font-size: 15px; font-weight: 500; color: {TEXT}; }}
+.ui-route .ui-route-delta.ui-gap {{ color: {ROUTE_GAP_TEXT}; }}
+@media (max-width: 640px) {{
+  .ui-section {{ padding: 24px 20px; }}
+  .ui-mult-row {{ grid-template-columns: 44px minmax(0, 1fr) 112px; gap: 8px; }}
+  .ui-mult-value {{ font-size: 13px; }}
+  .ui-mult-axis .ui-wide {{ display: none; }}
+  .ui-mult-axis .ui-narrow {{ display: inline; }}
+  .ui-route .ui-route-title.ui-no-badge {{ margin-top: 0; }}
+}}
+/* 互動卡片之間的間距：Streamlit 元件間距 16px + 16px = 32px（同設計圖） */
+div[class*="st-key-{CARD_KEY_PREFIX}"] {{ margin: 16px 0; }}
+/* 互動卡片裡的按鈕群組（segmented_control）：分開的按鈕、高 44px，選取中用主色實底（同設計圖） */
+div[class*="st-key-{CARD_KEY_PREFIX}"] [data-testid="stButtonGroup"] [data-testid="stWidgetLabel"] p {{
+    font-size: 14px; font-weight: 500; color: {TEXT_BODY}; }}
+div[class*="st-key-{CARD_KEY_PREFIX}"] [data-testid="stButtonGroup"] [role="radiogroup"] {{ flex-wrap: wrap; gap: 8px; }}
+div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"] {{
+    min-height: 44px; padding: 0 16px; border: 1px solid #D5DAE2; border-radius: 8px; background: {CARD_BG}; color: {TEXT}; }}
+div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"] p {{ font-size: 15px; }}
+div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"]:hover {{ border-color: {PRIMARY}; color: {PRIMARY}; }}
+div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"][aria-checked="true"] {{
+    background: {PRIMARY}; border-color: {PRIMARY}; color: #FFFFFF; }}
+div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"][aria-checked="true"] p {{ font-weight: 700; }}
+/* 看細節：白底折疊區 */
+[data-testid="stExpander"] details {{ background: {CARD_BG}; border-color: {BORDER}; border-radius: 12px; }}
+[data-testid="stExpander"] summary p {{ font-size: 16px; font-weight: 500; }}
 div[class*="st-key-{CTA_KEY}"] {{ background: {PRIMARY_LIGHT}; border-radius: 12px; padding: 32px; margin-top: 40px; }}
 div[class*="st-key-{CTA_KEY}"] h2 {{ margin: 0; padding: 0; font-size: 22px; font-weight: 700; color: {TEXT}; }}
 div[class*="st-key-{CTA_KEY}"] p {{ margin: 0; font-size: 15px; line-height: 1.7; color: {TEXT_BODY}; }}
@@ -148,8 +224,13 @@ def footer_html(lines: tuple[str, ...] | None = None) -> str:
     return f'<footer class="ui-footer">{body}</footer>'
 
 
+def set_footer(lines: tuple[str, ...]) -> None:
+    """頁面要用不同的頁尾文字時呼叫（例如規劃工具多一行推估說明）；main.py 在頁面之後輸出。"""
+    st.session_state[FOOTER_STATE_KEY] = tuple(lines)
+
+
 def footer(lines: tuple[str, ...] | None = None) -> None:
-    st.html(footer_html(lines))
+    st.html(footer_html(lines or st.session_state.get(FOOTER_STATE_KEY)))
 
 
 def stop_page() -> None:

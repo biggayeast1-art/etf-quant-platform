@@ -22,3 +22,11 @@ def test_ui_html_escapes_text():
     assert "A&amp;B &lt;x&gt;" in html
     assert '<strong class="ui-strong">17.6 個百分點</strong>' in html
     assert "&lt;script&gt;" in note_html("提醒", "<script>")
+
+
+def test_css_has_no_angle_brackets_inside_style():
+    """CSS 註解裡若寫了「<p>」之類的字，st.html 的 HTML 清理會把它當成標籤，整段樣式失效（3-4 實際發生過）。"""
+    from app.ui import CSS
+
+    inner = CSS.strip().removeprefix("<style>").removesuffix("</style>")
+    assert "<" not in inner

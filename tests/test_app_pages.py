@@ -91,38 +91,74 @@ def test_findings_page_summary_and_github_link():
     assert "github.com/biggayeast1-art/etf-quant-platform/blob/main/src/research/claims.py" in text
 
 
-# ---------- 投資規劃頁（3-3）：只讀 results/，部署時不需要 data/ ----------
-def test_planning_page_renders_with_required_notes():
-    from src.web.planning import REQUIRED_NOTES
-
-    at = page("planning").run()
+# ---------- 規劃工具（3-4）：只讀 results/，部署時不需要 data/ ----------
+def planning_page() -> AppTest:
+    at = AppTest.from_file(str(MAIN), default_timeout=180).run().switch_page("views/planning.py").run()
     assert not at.exception, at.exception
-    warning = " ".join(w.value for w in at.warning)
-    for note in REQUIRED_NOTES:
-        assert note in warning
-    captions = " ".join(c.value for c in at.caption)
-    assert "不是精確門檻" in captions  # 損益兩平點以範圍呈現
-    from src.web.planning import ESTATE_TAX_NOTE
-    assert any(ESTATE_TAX_NOTE in m.value for m in at.markdown)
-    assert all("稅率 18%～40%）" not in m.value for m in at.markdown)  # 舊寫法（把 6 萬美元當成整體稅率門檻）已移除
-    estate = [w.value for w in at.warning if "美國遺產稅提醒" in w.value]
+    return at
+
+
+def html_text(at: AppTest) -> str:
+    return "".join(e.proto.body for e in at.get("html"))
+
+
+def test_planning_page_default_matches_design():
+    at = planning_page()
+    body = html_text(at)
+    for text in ("每月定期定額的歷史結果", "① 結果範圍", "每月 1 萬、10 年共投入 120 萬，最後帳戶總值落在 113 萬～283 萬",
+                 "最差：2000 年 7 月開始", "最好：2016 年 6 月開始", "202 個開始時間中有 7 個",
+                 "投資越久，範圍越往上移（帳戶總值是投入本金的幾倍）", "0.92／1.05／1.14", "0.94／1.76／2.35",
+                 "② 用哪種方式買", "每月 1 萬：選複委託買 VOO 就好", "每年少約 0.5 個百分點（每月 1 萬時）",
+                 "若美國股息稅降到 15%，途徑 1 在任何金額都比較好。",
+                 "③ 遺產稅提醒：每月 1 萬，約 8.4 年後超過 6 萬美元", "不是未來的機率", "20 年期有 82 個開始時間"):
+        assert text in body, text
+    assert not at.warning and not at.info  # 舊頁頂端的提示框已拿掉；免責聲明在頁尾
+    footer = next(b for b in (e.proto.body for e in at.get("html")) if b.startswith("<footer"))
+    assert "金額為名目新台幣，未扣除通膨" in footer and "以 S&amp;P 500 ETF（SPY）推估" in footer
+    assert "資料：Yahoo Finance" not in footer  # 規劃工具用自己的頁尾（同設計圖）
+
+
+def test_planning_page_amount_changes_range_route_and_estate():
+    at = planning_page()
+    at.segmented_control(key="plan_amount").set_value(50_000.0).run()
+    assert not at.exception, at.exception
+    body = html_text(at)
+    assert "每月 5 萬、10 年共投入 600 萬，最後帳戶總值落在 564 萬～1,413 萬" in body
+    assert "每月 5 萬：複委託買 VOO 和海外券商買 CSPX 差不多" in body  # 差距 < 0.1 個百分點
+    assert "約 2.6 年後超過 6 萬美元" in body
+    at.segmented_control(key="plan_amount").set_value(200_000.0).run()
+    assert "每月 20 萬：選海外券商買 CSPX 比較好" in html_text(at)
+
+
+def test_planning_page_short_horizon_uses_bad_mid_good():
+    at = planning_page()
+    at.segmented_control(key="plan_years").set_value(3).run()
+    assert not at.exception, at.exception
+    body = html_text(at)
+    head = body[body.index("① 結果範圍"):body.index("投資越久")]
+    assert "壞～好的情況下" in head and "壞：第 10 百分位" in head and "好：第 90 百分位" in head
+    assert "最差" not in head and "最好" not in head
+    assert 'ui-mult-row ui-selected"><span class="ui-mult-label">3 年' in body  # 醒目的那一列跟著年數
+
+
+def test_planning_details_keep_old_page_content():
+    from src.web.planning import ESTATE_TAX_NOTE, ONE_YEAR_ROUTE_NOTE
+
+    at = planning_page()
     markdown = " ".join(m.value for m in at.markdown)
-    assert "大約每月數萬元以上，途徑 3 才有優勢" in markdown and "不是一般適用的門檻" in markdown
-    assert any("差不多" in c.value and "匯率" in c.value for c in at.caption)
-    assert len(estate) == 1 and estate[0].count("\n- ") == 6  # 合併成一個框；每月 1～20 萬都會超過 6 萬美元
-
-
-def test_planning_page_switch_route_and_tax():
-    from src.web.planning import ONE_YEAR_ROUTE_NOTE
-
-    at = page("planning").run()
-    assert ONE_YEAR_ROUTE_NOTE not in [c.value for c in at.caption]  # 預設途徑 1，不顯示途徑比較的提醒
+    captions = " ".join(c.value for c in at.caption)
+    assert ESTATE_TAX_NOTE in markdown and "不是一般適用的門檻" in markdown
+    assert "大約每月數萬元以上，途徑 3 才有優勢" in markdown
+    assert "不是精確門檻" in captions and any("差不多" in c.value and "匯率" in c.value for c in at.caption)
+    estate = next(m.value for m in at.markdown if "持有超過 6 萬美元的時間" in m.value)
+    assert estate.count("\n- ") == 6  # 每月 1～20 萬都會超過
+    assert "docs/PLAN.md" not in markdown  # 詳細記錄已移到 RESEARCH_LOG.md
+    assert ONE_YEAR_ROUTE_NOTE not in captions
     at.radio(key="range_route").set_value("route3").run()
-    assert not at.exception, at.exception
     assert ONE_YEAR_ROUTE_NOTE in [c.value for c in at.caption]
     at.radio(key="range_mode").set_value("lump").run()
     at.radio(key="amount_mode").set_value("lump").run()
-    at.radio(key="ratio_mode").set_value("lump").run()
+    next(r for r in at.radio if r.label == "途徑 1 的股息預扣稅").set_value(0.15).run()
     assert not at.exception, at.exception
 
 
@@ -217,4 +253,4 @@ def test_home_button_goes_to_planning():
     at = AppTest.from_file(str(MAIN), default_timeout=180).run()
     at.button(key="go_planning").click().run()
     assert not at.exception, at.exception
-    assert any("投資規劃" in t.value for t in at.title)
+    assert "每月定期定額的歷史結果" in html_text(at)

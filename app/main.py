@@ -14,7 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from app.ui import apply_style, footer  # noqa: E402  （要先把專案根目錄加進 sys.path）
+from app.ui import FOOTER_STATE_KEY, apply_style, footer  # noqa: E402  （要先把專案根目錄加進 sys.path）
 
 VIEWS = Path(__file__).resolve().parent / "views"
 SITE_TITLE = "美股 ETF 研究室｜台灣投資人視角"
@@ -34,5 +34,6 @@ pages = {
         st.Page(VIEWS / "robustness.py", title="穩健性檢查"),
     ],
 }
+st.session_state.pop(FOOTER_STATE_KEY, None)  # 上一頁設定的頁尾文字不帶到這一頁
 st.navigation(pages, position="top").run()
 footer()

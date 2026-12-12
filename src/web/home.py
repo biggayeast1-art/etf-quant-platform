@@ -77,3 +77,17 @@ def gap_bars(gaps: TenYearGaps) -> list[Bar]:
             ("海外券商 CSPX 和複委託 VOO", gaps.route3_pp, "route")]
     top = max(v for _, v, _ in rows)
     return [Bar(label, v, 100 * v / top if top > 0 else 0.0, kind) for label, v, kind in rows]
+
+
+def load_estate_years(results_dir: Path = RESULTS_DIR, amount: float = 10_000.0) -> float:
+    """每月投入 1 萬元，途徑 1 約幾年後持有超過 6 萬美元（results/amounts，和規劃工具同一個計算）。"""
+    import json
+
+    from src.web.planner import estate_years
+
+    d = results_dir / "amounts"
+    manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+    years = estate_years(pd.read_csv(d / "routes_amounts_tax30.csv", encoding="utf-8-sig"), manifest["start"], amount)
+    if years is None:
+        raise ValueError("results/amounts 中每月 1 萬沒有超過 6 萬美元")
+    return years

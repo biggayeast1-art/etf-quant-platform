@@ -1,7 +1,7 @@
 """首頁（3-4，依 docs/design/home.dc.html，文字逐字照用）。
 
 數字：長條圖與第一張卡片的差距從 results/ranges 讀（src/web/home.py，有測試）；
-其他卡片的數字是已查證的研究結論（預扣稅占比見 RESEARCH_LOG 2-x、遺產稅見 3-3），照設計圖文字。
+遺產稅的年數從 results/amounts 算（同規劃工具）；其他數字是已查證的研究結論（預扣稅占比見 RESEARCH_LOG 2-x），照設計圖文字。
 卡片與長條圖只有文字和數字，用 st.html 輸出；「前往規劃工具」用 Streamlit 按鈕，才能在網站內切換頁面。
 """
 
@@ -10,7 +10,7 @@ from html import escape
 import streamlit as st
 
 from app.ui import PRIMARY, ROUTE_GAP_BAR, ROUTE_GAP_TEXT, card_html, cta_container, strong
-from src.web.home import fmt_pp, gap_bars, load_ten_year_gaps
+from src.web.home import fmt_pp, gap_bars, load_estate_years, load_ten_year_gaps
 
 gaps = load_ten_year_gaps()
 low, high = gaps.route_range()
@@ -36,7 +36,7 @@ cards = "".join([
               f"{strong('小到和運氣分不出來')}。"),
     card_html("金額大了，要留意美國遺產稅",
               f"直接持有美國 ETF 超過 {strong('6 萬美元')}，身故時超過的部分要課 26%～40%。"
-              "每月投入 1 萬元，大約 8.5 年就會超過。"),
+              f"每月投入 1 萬元，大約 {load_estate_years():.1f} 年就會超過。"),
 ])
 
 
