@@ -150,9 +150,11 @@ div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"] 
     min-height: 44px; padding: 0 16px; border: 1px solid #D5DAE2; border-radius: 8px; background: {CARD_BG}; color: {TEXT}; }}
 div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"] p {{ font-size: 15px; }}
 div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"]:hover {{ border-color: {PRIMARY}; color: {PRIMARY}; }}
-div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"][aria-checked="true"] {{
+div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"][aria-checked="true"],
+div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"][aria-checked="true"]:hover {{
     background: {PRIMARY}; border-color: {PRIMARY}; color: #FFFFFF; }}
-div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"][aria-checked="true"] p {{ font-weight: 700; }}
+div[class*="st-key-{CARD_KEY_PREFIX}"] button[data-variant="segmented_control"][aria-checked="true"] p {{
+    font-weight: 700; color: #FFFFFF; }}  /* 選取中滑鼠移上去也維持主色實底、白色粗體 */
 /* 看細節：白底折疊區 */
 [data-testid="stExpander"] details {{ background: {CARD_BG}; border-color: {BORDER}; border-radius: 12px; }}
 [data-testid="stExpander"] summary p {{ font-size: 16px; font-weight: 500; }}

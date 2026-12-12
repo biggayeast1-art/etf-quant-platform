@@ -79,6 +79,16 @@ def gap_bars(gaps: TenYearGaps) -> list[Bar]:
     return [Bar(label, v, 100 * v / top if top > 0 else 0.0, kind) for label, v, kind in rows]
 
 
+def estate_sentence(results_dir: Path = RESULTS_DIR) -> str:
+    """首頁遺產稅卡片的最後一句：標明開始時間，年數取整（首頁不需要小數點）。"""
+    import json
+
+    manifest = json.loads((results_dir / "amounts" / "manifest.json").read_text(encoding="utf-8"))
+    start = pd.Timestamp(manifest["start"])
+    when = f"{start.year} 年底" if start.month == 12 else f"{start.year} 年 {start.month} 月"
+    return f"以 {when}開始計算，每月投入 1 萬元，大約 {round(load_estate_years(results_dir))} 年就會超過。"
+
+
 def load_estate_years(results_dir: Path = RESULTS_DIR, amount: float = 10_000.0) -> float:
     """每月投入 1 萬元，途徑 1 約幾年後持有超過 6 萬美元（results/amounts，和規劃工具同一個計算）。"""
     import json

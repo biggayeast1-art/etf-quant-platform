@@ -27,6 +27,7 @@ ROUTE_DESC = {
 }
 ESTATE_BODY = (
     "直接持有美國 ETF（途徑 1）超過 6 萬美元，身故時超過的部分要繳 26%～40% 的美國遺產稅。"
+    "市場表現不同，需要的時間也會不同。"
     "台股 00646 和愛爾蘭註冊的 CSPX 不是美國資產，不受影響。"
     "這不會出現在報酬數字裡，但金額大時可能比每年零點幾個百分點的差距更重要。"
 )
@@ -104,7 +105,7 @@ def range_view(summary: pd.DataFrame, amount: float, years: int) -> RangeView:
     if percentiles:
         keys = [("p10", "壞：第 10 百分位"), ("p50", "中：第 50 百分位"), ("p90", "好：第 90 百分位")]
         values = [float(r[f"{k}_wealth"]) * scale for k, _ in keys]
-        headline = head + f"壞～好的情況下，最後帳戶總值落在 {wan(values[0])}～{wan(values[2])}"
+        headline = head + f"八成的開始時間，最後帳戶總值落在 {wan(values[0])}～{wan(values[2])}"  # 第 10～90 百分位 = 中間八成
         explain += "壞、中、好是所有開始時間中第 10、50、90 百分位的結果。"
     else:
         keys = [("worst", "最差"), ("middle", "中間"), ("best", "最好")]
@@ -246,4 +247,5 @@ def estate_title(amounts: pd.DataFrame, manifest: dict, amount: float) -> str:
     label = amount_label(amount)
     if y is None:
         return f"③ 遺產稅提醒：每月 {label}，在 {manifest['start'][:4]}～{manifest['end'][:4]} 年間沒有超過 6 萬美元"
-    return f"③ 遺產稅提醒：每月 {label}，約 {y:.1f} 年後超過 6 萬美元"
+    start = pd.Timestamp(manifest["start"])
+    return f"③ 遺產稅提醒：每月 {label}，以 {start.year} 年 {start.month} 月開始投資計算，約 {y:.1f} 年後超過 6 萬美元"

@@ -110,7 +110,7 @@ def test_planning_page_default_matches_design():
                  "投資越久，範圍越往上移（帳戶總值是投入本金的幾倍）", "0.92／1.05／1.14", "0.94／1.76／2.35",
                  "② 用哪種方式買", "每月 1 萬：選複委託買 VOO 就好", "每年少約 0.5 個百分點（每月 1 萬時）",
                  "若美國股息稅降到 15%，途徑 1 在任何金額都比較好。",
-                 "③ 遺產稅提醒：每月 1 萬，約 8.4 年後超過 6 萬美元", "不是未來的機率", "20 年期有 82 個開始時間"):
+                 "③ 遺產稅提醒：每月 1 萬，以 2015 年 12 月開始投資計算，約 8.4 年後超過 6 萬美元", "市場表現不同，需要的時間也會不同", "不是未來的機率", "20 年期有 82 個開始時間"):
         assert text in body, text
     assert not at.warning and not at.info  # 舊頁頂端的提示框已拿掉；免責聲明在頁尾
     footer = next(b for b in (e.proto.body for e in at.get("html")) if b.startswith("<footer"))
@@ -136,7 +136,7 @@ def test_planning_page_short_horizon_uses_bad_mid_good():
     assert not at.exception, at.exception
     body = html_text(at)
     head = body[body.index("① 結果範圍"):body.index("投資越久")]
-    assert "壞～好的情況下" in head and "壞：第 10 百分位" in head and "好：第 90 百分位" in head
+    assert "八成的開始時間，最後帳戶總值落在" in head and "壞：第 10 百分位" in head and "好：第 90 百分位" in head
     assert "最差" not in head and "最好" not in head
     assert 'ui-mult-row ui-selected"><span class="ui-mult-label">3 年' in body  # 醒目的那一列跟著年數
 

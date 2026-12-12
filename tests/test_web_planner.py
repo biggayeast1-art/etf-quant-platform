@@ -39,7 +39,7 @@ def test_long_horizon_uses_actual_worst_middle_best_scaled_by_amount():
 def test_short_horizon_uses_percentiles_and_bad_mid_good_wording():
     v = P.range_view(summary_rows(), 10_000, 1)
     assert v.percentiles
-    assert v.headline == "每月 1 萬、1 年共投入 12.0 萬，壞～好的情況下，最後帳戶總值落在 10.8 萬～13.8 萬"
+    assert v.headline == "每月 1 萬、1 年共投入 12.0 萬，八成的開始時間，最後帳戶總值落在 10.8 萬～13.8 萬"
     assert [t.label for t in v.tiles[:3]] == ["壞：第 10 百分位", "中：第 50 百分位", "好：第 90 百分位"]
     assert [t.note for t in v.tiles[:3]] == ["比投入少 1.2 萬", "比投入多 0.6 萬", "比投入多 1.8 萬"]
     text = v.headline + v.explain + "".join(t.label for t in v.tiles)
@@ -98,7 +98,7 @@ def test_route_note_last_sentence_only_when_data_confirms():
 def test_estate_years_from_first_payment():
     m = {"start": "2015-12-14", "end": "2026-11-27"}
     assert P.estate_years(amounts(0, 0, 0), m["start"], 10_000) == pytest.approx(3075 / 365.25)  # 8.42 年
-    assert P.estate_title(amounts(0, 0, 0), m, 10_000) == "③ 遺產稅提醒：每月 1 萬，約 8.4 年後超過 6 萬美元"
+    assert P.estate_title(amounts(0, 0, 0), m, 10_000) == "③ 遺產稅提醒：每月 1 萬，以 2015 年 12 月開始投資計算，約 8.4 年後超過 6 萬美元"
     assert P.estate_title(amounts(0, 0, 0, exceed="未超過"), m, 10_000) == \
         "③ 遺產稅提醒：每月 1 萬，在 2015～2026 年間沒有超過 6 萬美元"
 
@@ -117,5 +117,5 @@ def test_published_results_match_design():
     assert [r.text for r in P.multiple_rows(p.summary, 10)] == [
         "0.92／1.05／1.14", "0.95／1.16／1.34", "0.97／1.32／1.53", "0.94／1.76／2.35", "1.76／2.33／3.42", "2.03／3.14／4.58"]
     assert P.route_view(p.amounts[0.30], 10_000).headline == "每月 1 萬：選複委託買 VOO 就好"
-    assert P.estate_title(p.amounts[0.30], p.manifests["amounts"], 10_000) == "③ 遺產稅提醒：每月 1 萬，約 8.4 年後超過 6 萬美元"
+    assert P.estate_title(p.amounts[0.30], p.manifests["amounts"], 10_000) == "③ 遺產稅提醒：每月 1 萬，以 2015 年 12 月開始投資計算，約 8.4 年後超過 6 萬美元"
     assert "20 年期有 82 個開始時間，但只有約 1.3 段" in P.overlap_note(p.summary)

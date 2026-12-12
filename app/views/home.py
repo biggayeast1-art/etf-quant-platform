@@ -10,7 +10,7 @@ from html import escape
 import streamlit as st
 
 from app.ui import PRIMARY, ROUTE_GAP_BAR, ROUTE_GAP_TEXT, card_html, cta_container, strong
-from src.web.home import fmt_pp, gap_bars, load_estate_years, load_ten_year_gaps
+from src.web.home import estate_sentence, fmt_pp, gap_bars, load_ten_year_gaps
 
 gaps = load_ten_year_gaps()
 low, high = gaps.route_range()
@@ -36,7 +36,7 @@ cards = "".join([
               f"{strong('小到和運氣分不出來')}。"),
     card_html("金額大了，要留意美國遺產稅",
               f"直接持有美國 ETF 超過 {strong('6 萬美元')}，身故時超過的部分要課 26%～40%。"
-              f"每月投入 1 萬元，大約 {load_estate_years():.1f} 年就會超過。"),
+              + estate_sentence()),
 ])
 
 

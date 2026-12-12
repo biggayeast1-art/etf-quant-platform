@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from src.web.home import fmt_pp, gap_bars, load_ten_year_gaps, ten_year_gaps
+from src.web.home import estate_sentence, fmt_pp, gap_bars, load_ten_year_gaps, ten_year_gaps
 
 
 def small_results():
@@ -53,3 +53,8 @@ def test_published_results_match_design():
     assert g.starts == 202
     assert [b.text for b in gap_bars(g)] == ["17.6", "0.6", "0.4"]
     assert [round(b.width_pct, 1) for b in gap_bars(g)] == [100.0, 3.5, 2.2]
+
+
+def test_estate_sentence_names_start_and_rounds_years():
+    """首頁不需要小數點：8.42 年 → 8 年；開始時間 2015-12 寫成「2015 年底」。"""
+    assert estate_sentence() == "以 2015 年底開始計算，每月投入 1 萬元，大約 8 年就會超過。"
