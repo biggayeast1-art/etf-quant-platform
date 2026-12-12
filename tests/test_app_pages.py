@@ -60,7 +60,8 @@ def test_backtest_page_weights_shows_hindsight_warning():
     assert not at.exception, at.exception
     at.radio[0].set_value("weights").run()
     at = submit(at)
-    assert any("後見之明偏誤" in w.value for w in at.warning)
+    assert any("後見之明偏誤" in c.value for c in at.caption)  # 灰色說明文字，不是黃框
+    assert not any("後見之明" in w.value for w in at.warning)
     assert any("績效指標（新台幣計價" in m.value and "商業本票" in m.value for m in at.markdown)
     at.radio[0].set_value("single").run()  # 換策略類型不會讓舊結果消失或出錯
     assert not at.exception
@@ -73,7 +74,7 @@ def test_backtest_page_momentum_dca_shows_grid_check():
     at.radio[1].set_value("dca").run()
     assert next(c for c in at.checkbox if c.label == "每月調回等權重").disabled  # 定期定額不能選不重設
     at = submit(at)
-    assert any("2-7" in m.value and "美元 Sharpe" in m.value for m in at.markdown)
+    assert any("在穩健性檢查中的位置" in m.value and "美元 Sharpe" in m.value for m in at.markdown)
     assert any("不可直接比較" in m.value for m in at.markdown)  # 預設幣別是新台幣
     assert not any("後見之明" in w.value for w in at.warning)
 

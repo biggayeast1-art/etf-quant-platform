@@ -63,14 +63,20 @@ def test_link_code_paths_points_to_github():
 
 
 def test_curve_options_defaults_colors_and_hindsight_label():
-    from src.web.research import curve_options, selected_curves
+    from src.web.research import curve_dashes, curve_options, selected_curves
 
     wide = load().curves(20, "USD")
     defaults, extras, colors = curve_options(wide.columns)
     assert defaults == ["買進持有 SPY 100%", "每季再平衡 SPY 60%＋IEF 40%", "9 檔等權重 每月再平衡", "動能 12-1 前 3"]
     assert "買進持有 QQQ 100%" in extras and not set(defaults) & set(extras)
     assert sorted(defaults + extras) == sorted(wide.columns)
-    assert len(set(colors.values())) == len(colors)  # 每條線顏色都不同
+    assert colors["買進持有 SPY 100%"] == "#8C8C8C"  # 基準灰色
+    assert [colors[n] for n in defaults[1:]] == ["#1F5FA8", "#C46A12", "#0F766E"]  # 藍、橘、深青
+    assert set(colors.values()) == {"#8C8C8C", "#1F5FA8", "#C46A12", "#0F766E"}  # 勾選的線沿用三色
+    dash = {n: next(iter(curve_dashes([n]).values())) for n in defaults + extras}  # 鍵是圖例名稱（QQQ 有加註）
+    assert all(dash[n] == [] for n in defaults) and all(dash[n] for n in extras)  # 預設實線、勾選虛線
+    looks = {(colors[n], tuple(dash[n])) for n in defaults + extras}
+    assert len(looks) == len(colors)  # 顏色＋線型的組合，每條線都不同
     data, chart_colors = selected_curves(wide, defaults + ["買進持有 QQQ 100%"], colors)
     assert "買進持有 QQQ 100%（事後挑選的標的）" in data.columns
     assert set(chart_colors) == set(data.columns)
@@ -88,3 +94,26 @@ def test_log_axis_follows_data():
     assert 0.7 < lo < 0.8 and 4.0 < hi < 4.3  # 不是固定的 0.1～30
     colored = charts.line_chart(wide, "t", "y", colors={"A": "#000000", "B": "#ff0000"}).to_dict()
     assert colored["encoding"]["color"]["scale"]["range"] == ["#000000", "#ff0000"]
+
+
+def test_marker_color_is_orange():
+    """穩健性檢查的標示線、標示點都用橘色 #C46A12（TEXT_CHANGES 第 16、17 條）。"""
+    hist = charts.histogram_with_marker(pd.Series([0.1, 0.2, 0.3]), 0.2, "t", "x", "m").to_dict()
+    assert hist["layer"][1]["mark"]["color"] == "#C46A12"
+    df = pd.DataFrame({"a": [1.0, 2.0], "b": [1.0, 3.0], "h": [True, False]})
+    color = charts.scatter(df, "a", "b", "h", "t").to_dict()["encoding"]["color"]
+    assert color["condition"]["value"] == "#C46A12"
+
+
+def test_line_chart_dashes_share_legend():
+    idx = pd.date_range("2020-01-31", periods=2, freq="ME")
+    wide = pd.DataFrame({"A": [1.0, 2.0], "B": [1.0, 1.5]}, index=idx)
+    enc = charts.line_chart(wide, "t", "y", colors={"A": "#111111", "B": "#222222"},
+                            dashes={"A": [], "B": [6, 4]}).to_dict()["encoding"]
+    assert enc["strokeDash"]["scale"]["range"] == [[], [6, 4]]
+    assert "strokeDash" not in charts.line_chart(wide, "t", "y").to_dict()["encoding"]
+
+
+def test_repo_link():
+    from src.web.research import REPO_URL, repo_link
+    assert repo_link("研究紀錄", "docs/RESEARCH_LOG.md") == f"[研究紀錄]({REPO_URL}/blob/main/docs/RESEARCH_LOG.md)"

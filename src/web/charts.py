@@ -17,11 +17,15 @@ def log_domain(values: pd.Series, pad: float = 1.05) -> list[float]:
     return [float(v.min()) / pad, float(v.max()) * pad]
 
 
+MARKER_COLOR = "#C46A12"  # 標示線、標示點用橘色（DESIGN.md：一頁一個主色，橘色作為對照）
+
+
 def line_chart(wide: pd.DataFrame, title: str, y_title: str, log: bool = False, percent: bool = False,
-               colors: dict[str, str] | None = None) -> alt.Chart:
+               colors: dict[str, str] | None = None, dashes: dict[str, list[int]] | None = None) -> alt.Chart:
     """寬表（索引 = 日期、欄 = 系列）→ 折線圖。
 
-    colors：{系列名稱: 顏色}，讓同一個策略在不同圖、不同勾選組合下都是同一個顏色。"""
+    colors：{系列名稱: 顏色}，讓同一個策略在不同圖、不同勾選組合下都是同一個顏色。
+    dashes：{系列名稱: 虛線樣式，例如 [6, 4]；實線 = []}。和顏色用同一個圖例。"""
     df = wide.copy()
     df.index.name = "日期"
     long = df.reset_index().melt("日期", var_name="系列", value_name="值").dropna()
@@ -34,6 +38,11 @@ def line_chart(wide: pd.DataFrame, title: str, y_title: str, log: bool = False, 
                           scale=alt.Scale(domain=names, range=[colors[n] for n in names]))
     else:
         color = alt.Color("系列:N", title=None, legend=legend)
+    extra = {}
+    if dashes:
+        names = list(wide.columns)
+        extra["strokeDash"] = alt.StrokeDash("系列:N", title=None, legend=legend, sort=names,
+                                             scale=alt.Scale(domain=names, range=[dashes.get(n, []) for n in names]))
     return (
         alt.Chart(long, title=title)
         .mark_line()
@@ -41,6 +50,7 @@ def line_chart(wide: pd.DataFrame, title: str, y_title: str, log: bool = False, 
             x=alt.X("日期:T", title=None),
             y=alt.Y("值:Q", title=y_title, scale=scale, axis=axis),
             color=color,
+            **extra,
             tooltip=[alt.Tooltip("日期:T"), "系列:N", alt.Tooltip("值:Q", format=PERCENT if percent else ".3f")],
         )
         .properties(height=360)
@@ -53,21 +63,21 @@ def drawdown_series(values: pd.Series) -> pd.Series:
 
 
 def histogram_with_marker(values: pd.Series, marker: float, title: str, x_title: str, marker_label: str) -> alt.LayerChart:
-    """分布直方圖，並用紅線標出某一組（例如事先固定參數、使用者選的參數）的位置。"""
+    """分布直方圖，並用橘線標出某一組（例如事先固定參數、使用者選的參數）的位置。"""
     df = pd.DataFrame({"值": values.to_numpy()})
     bars = (
         alt.Chart(df, title=title)
         .mark_bar(opacity=0.7)
         .encode(x=alt.X("值:Q", bin=alt.Bin(maxbins=20), title=x_title), y=alt.Y("count()", title="組數"))
     )
-    rule = alt.Chart(pd.DataFrame({"值": [marker], "標記": [marker_label]})).mark_rule(color="red", size=2).encode(
+    rule = alt.Chart(pd.DataFrame({"值": [marker], "標記": [marker_label]})).mark_rule(color=MARKER_COLOR, size=2).encode(
         x="值:Q", tooltip=["標記:N", alt.Tooltip("值:Q", format=".3f")]
     )
     return (bars + rule).properties(height=260)
 
 
 def scatter(df: pd.DataFrame, x: str, y: str, highlight: str, title: str) -> alt.Chart:
-    """散布圖（例如樣本內 vs 樣本外 Sharpe），highlight 欄為 True 的點標成紅色。"""
+    """散布圖（例如樣本內 vs 樣本外 Sharpe），highlight 欄為 True 的點標成橘色。"""
     data = df.reset_index().rename(columns={"index": "組合"})
     return (
         alt.Chart(data, title=title)
@@ -75,7 +85,7 @@ def scatter(df: pd.DataFrame, x: str, y: str, highlight: str, title: str) -> alt
         .encode(
             x=alt.X(f"{x}:Q", scale=alt.Scale(zero=False)),
             y=alt.Y(f"{y}:Q", scale=alt.Scale(zero=False)),
-            color=alt.condition(alt.datum[highlight], alt.value("red"), alt.value("steelblue")),
+            color=alt.condition(alt.datum[highlight], alt.value(MARKER_COLOR), alt.value("steelblue")),
             tooltip=["組合:N", alt.Tooltip(f"{x}:Q", format=".2f"), alt.Tooltip(f"{y}:Q", format=".2f")],
         )
         .properties(height=320)

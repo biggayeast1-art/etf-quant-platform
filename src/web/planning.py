@@ -176,7 +176,7 @@ def long_range_note(summary: pd.DataFrame, mode: str, route: str = "route1") -> 
     r = _rows(summary, mode, route, False).iloc[-1]
     return (f"例如 {r['years']} 年期有 {int(r['starts'])} 個起點，但資料期間只容得下約 {r['independent']:.1f} 段"
             f"不重疊的 {r['years']} 年：這些結果大多是同一段歷史，不能當成「機率」。"
-            "資料從 2000 年開始、一開始就遇到兩次大跌，結果偏悲觀。")
+            "資料從 2000 年開始，一開始就遇到兩次大跌，所以數字可能偏低。")
 
 
 # ---------- 比例：起點差距 vs 途徑差距 ----------
@@ -228,7 +228,7 @@ def ratio_message(gaps: pd.DataFrame, mode: str, min_years: int = 10) -> str:
     start_lo, start_hi = g["route1_best_minus_worst"].min(), g["route1_best_minus_worst"].max()
     return (f"投資 {min_years} 年以上：途徑之間的差距（同一起點的中位數）每年最多約 {route:.1f} 個百分點；"
             f"同一年數裡最好與最差的起點卻相差 {start_lo:.1f}～{start_hi:.1f} 個百分點。"
-            "持續投資、投資多久，影響遠大於選哪一條途徑。")
+            "長期持續的投入，對結果的影響最大。")
 
 
 # ---------- 依投入金額選途徑 ----------

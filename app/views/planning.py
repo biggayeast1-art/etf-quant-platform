@@ -16,6 +16,9 @@ from src.web.planning import (
     long_range_note, long_range_table, period_label, proxy_tables, ratio_message, ratio_table, short_range_table,
     short_range_xirr, tie_note, yield_table,
 )
+from src.web.research import repo_link
+
+VERIFICATION_DOC = "docs/ROUTES_VERIFICATION.md"
 
 
 @st.cache_data
@@ -145,7 +148,7 @@ with st.expander("看細節：三種途徑的完整數字、損益兩平範圍�
         if items:
             st.markdown("**途徑 1 持有超過 6 萬美元的時間**（美國遺產稅，不放進報酬計算）\n"
                         + "\n".join(f"- {i}" for i in items))
-        st.markdown(ESTATE_TAX_NOTE + "（法條與來源：docs/ROUTES_VERIFICATION.md 第 3 節。）")
+        st.markdown(ESTATE_TAX_NOTE + f"（法條與來源：{repo_link('查證文件第 3 節', VERIFICATION_DOC)}。）")
         st.markdown("**開始時間 vs 購買途徑**")
         st.markdown(ratio_message(p.gaps, mode_a))
         st.dataframe(ratio_table(p.gaps, mode_a), hide_index=True, width="stretch")
@@ -193,7 +196,7 @@ with st.expander("看細節：三種途徑的完整數字、損益兩平範圍�
         st.dataframe(backtest, hide_index=True, width="stretch")
         st.caption("完整回測（含成本與稅）的年化報酬：長年期的途徑 2、3 是推估值，重疊期間誤差約 ±0.1 個百分點，"
                    "途徑 2 的逐年誤差可到 ±0.8。")
-        st.markdown("- 計算方式與每一個設計決定：docs/RESEARCH_LOG.md 階段 3（3-2、3-3）；稅與費用的來源："
-                    "docs/ROUTES_VERIFICATION.md。\n"
+        st.markdown(f"- 計算方式與每一個設計決定：{repo_link('研究紀錄階段 3', 'docs/RESEARCH_LOG.md')}（3-2、3-3）；"
+                    f"稅與費用的來源：{repo_link('查證文件', VERIFICATION_DOC)}。\n"
                     "- 匯率：FRED（紐約中午）；股息預扣稅、手續費、匯款費都是可調的參數，數字是目前的預設假設。\n"
                     "- 研究方法與穩健性檢查：導覽列「研究方法」。")

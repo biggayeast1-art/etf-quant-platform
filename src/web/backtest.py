@@ -30,7 +30,12 @@ from src.web.strategies import StrategySpec, build, momentum_pool, strategy_tick
 BENCHMARK = "SPY"
 SHORT_YEARS = 5  # 少於 5 年顯示提醒
 SIGNIFICANCE_Z = 2.0
-HINDSIGHT_WARNING = "依過去表現挑選標的或權重，回測結果會被高估（後見之明偏誤）"
+HINDSIGHT_WARNING = "如果是看過去表現才挑這檔 ETF 或這組權重，回測結果會偏高（後見之明偏誤）。"
+
+
+def shows_hindsight_note(spec: StrategySpec) -> bool:
+    """自選標的或權重時提醒後見之明偏誤；選的就是基準 SPY 時不提醒（沒有「挑」的問題）。"""
+    return spec.kind in ("single", "weights") and strategy_tickers(spec) != [BENCHMARK]
 MULTIPLE_TESTING = ("同一份歷史資料試越多組策略，越容易碰巧找到「顯著」的一組（多重檢定）："
                     "就算 |z| ≥ 2，也要先想想這是第幾個試過的組合。")
 RF_LABELS = {"TWD": "央行商業本票 31～90 天利率", "USD": "3 個月期美國國庫券（DTB3）"}
@@ -302,7 +307,7 @@ def momentum_check(spec: StrategySpec, snapshot: Snapshot, cost_preset: str, sta
     if key is None:
         reason = "開了絕對動能過濾" if spec.absolute else "參數不在網格範圍內"
         extra = "（絕對動能的效果見研究結論「絕對動能只在緩慢的空頭降低回撤」）" if spec.absolute else ""
-        return MomentumCheck(False, (f"這組設定{reason}，沒有預先檢驗：2-7 的參數網格沒有包含它，"
+        return MomentumCheck(False, (f"這組設定{reason}，沒有預先檢驗：穩健性檢查的參數網格沒有包含它，"
                                      f"無法告訴你它在所有參數中排第幾、樣本外是否站得住。{extra}",),
                              "沒有預先檢驗的參數：回測結果請保守看待。")
     preset = cost_preset if cost_preset in ("mainstream", "conservative") else "mainstream"

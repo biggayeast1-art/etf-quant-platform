@@ -29,11 +29,11 @@ def cached(version: str | None = None):
 
 
 data = cached()
-page_header("穩健性檢查")
+page_header("穩健性檢查", "為了避免結論只是過度擬合，這一頁用五種方式檢查研究結果：換一組參數、樣本內外對照、換不同起點、逐一拿掉一檔標的、比較 60/40 的再平衡方式。")
 set_footer((DISCLAIMER, data["note"], SOURCES))  # 資料日期與結果版本放頁尾（不放頁首提示框）
 with card_container("preset"):
     preset = st.radio("成本情境", list(PRESETS), format_func=PRESETS.get, horizontal=True)
-    st.caption("保守成本的最低交易金額是 1,000 美元，等權重每月的小額調整多半不交易，所以保守 vs 主流的差異也包含交易行為的改變。")
+    st.caption("保守成本的最低交易金額是 1,000 美元，等權重每月的小額調整多半不會成交，所以兩種成本情境的差異，也包含交易次數的改變。")
 
 tab1, tab2, tab3, tab4, tab5 = st.tabs(["參數網格", "樣本內／外", "滾動起點", "逐一移除標的", "60/40 再平衡"])
 
@@ -45,7 +45,7 @@ with tab1:
         f"最好 {s['最好']:.2f}；事先固定的 12-1／前 3 為 {s['事先固定']:.2f}（第 {s['事先固定排名']} 名）。"
         f"贏過同標的池等權重的組合：{s['贏過等權重比例']:.0%}。"
     )
-    st.altair_chart(histogram_with_marker(g["Sharpe"], s["事先固定"], "72 組參數的 Sharpe 分布（紅線 = 事先固定）",
+    st.altair_chart(histogram_with_marker(g["Sharpe"], s["事先固定"], "72 組參數的 Sharpe 分布（橘線 = 事先固定）",
                                           "Sharpe（美元）", "事先固定 12-1／前 3"), width="stretch")
     t = data["tests"][data["tests"]["成本"] == preset]
     st.markdown("**參數差異是否只是運氣**（Memmel 檢定，|z| < 2 = 無法區分）")
@@ -71,7 +71,7 @@ with tab2:
         f"樣本外 {g['樣本外 勝等權重'].mean():.0%}。"
     )
     plot = g.assign(標記=g.index.isin([best, rs.PREFIXED_NAME]))
-    st.altair_chart(scatter(plot, "樣本內 Sharpe", "樣本外 Sharpe", "標記", "樣本內 vs 樣本外 Sharpe（紅點 = 樣本內最佳、事先固定）"),
+    st.altair_chart(scatter(plot, "樣本內 Sharpe", "樣本外 Sharpe", "標記", "樣本內 vs 樣本外 Sharpe（橘點 = 樣本內最佳、事先固定）"),
                     width="stretch")
     st.caption("如果樣本內好的參數在樣本外也好，點會沿著右上方排列；實際上幾乎沒有關係。")
 
@@ -105,4 +105,3 @@ with tab5:
         st.markdown(f"**{period}** Sharpe（7 種方式最大差距 {(wide.max() - wide.min()).max():.3f}）")
         st.dataframe(wide.round(3))
 
-st.caption("本頁僅供學習與研究，不構成投資建議。")

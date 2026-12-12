@@ -216,3 +216,13 @@ def test_benchmark_line_has_contrasting_color():
     spec = charts.drawdown_chart(wide, marks, "t", colors=colors).to_dict()
     line = next(layer for layer in spec["layer"] if layer["mark"]["type"] == "line")
     assert line["encoding"]["color"]["scale"]["range"] == [bt.STRATEGY_COLOR, bt.BENCHMARK_COLOR]
+
+
+def test_hindsight_note_skips_spy():
+    """自選標的或權重時提醒後見之明偏誤；選的就是 SPY 時不提醒；動能策略不提醒。"""
+    from src.web.backtest import shows_hindsight_note
+    from src.web.strategies import StrategySpec
+    assert not shows_hindsight_note(StrategySpec("single", (("SPY", 1.0),)))
+    assert shows_hindsight_note(StrategySpec("single", (("QQQ", 1.0),)))
+    assert shows_hindsight_note(StrategySpec("weights", (("SPY", 0.6), ("IEF", 0.4))))
+    assert not shows_hindsight_note(StrategySpec("momentum"))

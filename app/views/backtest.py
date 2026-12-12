@@ -45,8 +45,8 @@ tickers = list(etfs.index)
 label_of = {t: f"{t}｜{etfs.loc[t, 'name']}" for t in tickers}
 data_end = market.dates[-1]
 
-page_header("回測工具", f"價格資料截至 {data_end:%Y-%m-%d}。訊號在收盤後產生、最快隔天成交；成本、匯率、股息預扣稅都計入。"
-                       "結果只是過去一段歷史，不構成投資建議。")
+page_header("回測工具", "自選策略、期間和投入方式，和同樣投入方式的 SPY 比較，並計入手續費、匯率與股息預扣稅；"
+                       f"訊號在收盤後產生，最快隔天成交。價格資料截至 {data_end:%Y-%m-%d}。")
 
 with card_container("backtest"):
     c1, c2 = st.columns(2)
@@ -144,7 +144,8 @@ st.caption(f"期間 {run.start:%Y-%m-%d} ～ {run.end:%Y-%m-%d}（{run.years:.1f
            f"{bt.COST_LABELS[inputs.costs.preset]}成本"
            + ("｜動能的起始日對到當天或之前最後一個月底" if s.kind == "momentum" else ""))
 if s.kind in ("single", "weights"):
-    st.warning(f"{bt.HINDSIGHT_WARNING}。")
+    if bt.shows_hindsight_note(s):
+        st.caption(bt.HINDSIGHT_WARNING)
     st.page_link(FINDINGS_PAGE, label="看研究結論：哪些差異無法和運氣區分")
 for w in bt.warnings_for(run):
     st.warning(w)
@@ -156,7 +157,7 @@ benchmark_label = f"基準：{run.benchmark.strategy_name}"
 units = pd.DataFrame({run.strategy.strategy_name: run.strategy.unit_values(currency),
                       benchmark_label: run.benchmark.unit_values(currency)})
 colors = bt.chart_colors(run.strategy.strategy_name, benchmark_label)
-st.altair_chart(line_chart(units, "單位淨值（時間加權，期初 = 1；定期定額也排除入金的影響）", "單位淨值", log=log,
+st.altair_chart(line_chart(units, "單位淨值（期初 = 1；扣除每月入金的影響，只看投資本身的表現）", "單位淨值", log=log,
                            colors=colors),
                 width="stretch")
 marks = bt.drawdown_marks(units.iloc[:, 0].dropna())
@@ -191,7 +192,7 @@ with d2:
         "占投入金額（累計）": st.column_config.NumberColumn(format="percent")})
 
 if s.kind == "momentum":
-    st.markdown("**這組動能參數在 2-7 穩健性檢查中的位置（美元 Sharpe）**")
+    st.markdown("**這組動能參數在穩健性檢查中的位置（美元 Sharpe）**")
     check = bt.momentum_check(s, load_snapshot(), inputs.costs.preset, run.start, run.end, grid_start, currency)
     for line in check.lines:
         st.markdown(f"- {line}")

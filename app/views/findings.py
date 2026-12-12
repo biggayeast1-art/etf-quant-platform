@@ -10,10 +10,10 @@ from src.research.snapshot import load
 from src.web.site import DISCLAIMER, SOURCES
 from src.web.charts import drawdown_series, line_chart
 from src.web.research import (curve_options, data_note, findings, group_by_kind, link_code_paths,
-                              one_minute_summary, selected_curves)
+                              curve_dashes, one_minute_summary, selected_curves)
 
 HINTS = {
-    "穩健的結論": "在 2-7 的所有穩健性檢查中（不同起點、成本、標的、參數）都成立。",
+    "穩健的結論": "在所有穩健性檢查中（不同起點、成本、標的、參數）都成立。",
     "無法和運氣區分": "回測數字有差距，但差距小於統計誤差，或結論隨期間翻轉。不能說哪個比較好。",
     "觀察到的現象": "資料中看得到，但不是每個情況都成立，不能當成穩健的結論。",
 }
@@ -35,7 +35,7 @@ set_footer((DISCLAIMER, note, SOURCES))  # 資料日期與結果版本放頁尾�
 if summary:
     st.subheader("一分鐘摘要")
     st.markdown(link_code_paths(summary))
-    st.caption("以上是過去資料的整理，不是對未來的預測，也不構成投資建議。細節與檢查方式見下方各項結論。")
+    st.caption("細節與檢查方式見下方各項結論。")
 with st.expander("閱讀前的說明", expanded=False):
     st.markdown(link_code_paths(intro))
 
@@ -45,7 +45,7 @@ for kind, group in group_by_kind(items).items():
     for f in group:
         with st.expander(f.title, expanded=(kind == "穩健的結論")):
             st.markdown(link_code_paths(f.body))
-            status = "目前版本的資料檢查：通過" if f.result.passed else "目前版本的資料檢查：不成立（請勿引用）"
+            status = "自動檢查：通過" if f.result.passed else "自動檢查：不成立（請勿引用）"
             (st.caption if f.result.passed else st.error)(f"{status}｜{f.result.detail}")
 
 st.header("各策略的單位淨值（單筆投入、主流成本）")
@@ -61,12 +61,14 @@ with card_container("curves"):
     cols = st.columns(2)
     shown = defaults + [name for k, name in enumerate(extras) if cols[k % 2].checkbox(name, value=False, key=f"curve:{name}")]
 if any("QQQ" in name for name in shown):
-    st.warning("QQQ 是事後挑選的標的：它過去 20 年表現特別好，是事後才知道的。見上方「QQQ 的超額報酬」。")
+    st.caption("QQQ 是事後挑選的標的：它過去 20 年表現特別好，是事後才知道的。見上方「QQQ 的超額報酬」。")
 
 chart_data, chart_colors = selected_curves(wide, shown, colors)
-st.altair_chart(line_chart(chart_data, "單位淨值（期初 = 1）", "單位淨值", log=log, colors=chart_colors),
+chart_dashes = curve_dashes(shown)  # 預設四條實線，勾選加入的用虛線
+st.altair_chart(line_chart(chart_data, "單位淨值（期初 = 1）", "單位淨值", log=log, colors=chart_colors,
+                           dashes=chart_dashes),
                 width="stretch")
 st.altair_chart(line_chart(chart_data.apply(drawdown_series), "回撤（以月底資料計算，會比每日資料略淺）", "回撤",
-                           percent=True, colors=chart_colors),
+                           percent=True, colors=chart_colors, dashes=chart_dashes),
                 width="stretch")
-st.caption("曲線差異大不代表策略優劣：見上方「無法和運氣區分」。本頁僅供學習與研究，不構成投資建議。")
+st.caption("曲線差異大，不代表策略比較好，見上方「無法和運氣區分」。")

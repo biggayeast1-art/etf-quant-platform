@@ -53,7 +53,7 @@
 - 帳戶幣別可為 USD 或 TWD；支援交易稅（台股證交稅、英國印花稅敏感度）、每次入金的匯款費、每 k 個月才匯款一次（contribution_interval）。
 
 ### 研究結果版本（src/research）
-- 結果用 `snapshot` 存成不可覆蓋的版本（目前 results/v3），每條研究結論都有可執行的檢查（claims），全部通過才可切換版本；有未 commit 的修改時拒絕產生版本。
+- 結果用 `snapshot` 存成不可覆蓋的版本（目前 results/v4），每條研究結論都有可執行的檢查（claims），全部通過才可切換版本；有未 commit 的修改時拒絕產生版本。
 - 途徑報告用 `--publish` 發布到 results/routes、results/amounts、results/ranges（src/routes/publish.py，同樣要求程式已 commit）。
 
 ### 稅與成本（依 docs/ROUTES_VERIFICATION.md）
@@ -123,7 +123,7 @@
     遺產稅「約 N 年」= 第一次投入到途徑 1 超過 6 萬美元，標明以 2015 年 12 月開始計算（首頁共用，取整）。舊頁內容移到「看細節」，頁首提示框拿掉。
   - [x] 第四輪：研究結論、穩健性檢查、回測工具、篩選器套用新樣式（2026-12-12）——只改樣式與版面，文字不動：
     共用頁首、控制項放白底卡片、拿掉頁首提示框（研究頁的資料日期與結果版本移到該頁頁尾）、去掉表情符號、`use_container_width` 改 `width`。
-  - [ ] 之後：四頁的文字依 DESIGN.md 文字規則整理（使用者另外整理）
+  - [x] 第五輪：依 docs/design/TEXT_CHANGES.md 改 27 處文字（2026-12-12）——findings.md 的修改產生新版本 v4（數字與 v3 逐值相同，claims 全部通過），CURRENT 改為 v4；單位淨值圖改灰／藍／橘／深青、勾選加入的線用同三色虛線（靠「顏色＋線型」區分）；穩健性檢查標示線與點改橘色 #C46A12。
 - [ ] 3-5 部署（介面完成後）
   - 目標平台：Streamlit Community Cloud，取得可分享連結。部署時沒有 data/ 的處理方式見第 5 節。
 

@@ -48,6 +48,11 @@ def one_minute_summary(text: str) -> str | None:
     return m.group(1).strip() if m else None
 
 
+def repo_link(label: str, path: str, ref: str = "main") -> str:
+    """專案內的文件 → GitHub 上的 Markdown 連結（和 link_code_paths 同一種網址）。"""
+    return f"[{label}]({REPO_URL}/blob/{ref}/{path})"
+
+
 def link_code_paths(markdown: str, ref: str = "main") -> str:
     """把 `src/...py` 這類程式路徑改成 GitHub 上對應檔案的連結。"""
     return CODE_PATH.sub(lambda m: f"[`{m.group(1)}`]({REPO_URL}/blob/{ref}/{m.group(1)})", markdown)
@@ -78,19 +83,27 @@ def data_note(snapshot: Snapshot) -> str:
 
 # ---------- 單位淨值圖 ----------
 
-# (欄名, 顏色, 預設顯示)。網站有淺色、深色兩種底色，選了在兩種底色上都看得清楚、色相差距大的顏色；
-# 預設的四條線用灰（基準 SPY）、藍、綠、紅橘四個最好分辨的色相。
+# (欄名, 顏色, 預設顯示)。基準 SPY 灰色；其他三條預設線用藍、橘、深青（DESIGN.md 配色）；
+# 勾選加入的線用同樣三色的虛線（CURVE_DASHES），同色的兩條用不同虛線樣式區分。
+BLUE, ORANGE, TEAL = "#1F5FA8", "#C46A12", "#0F766E"
 CURVE_SERIES = [
     ("買進持有 SPY 100%", "#8C8C8C", True),
-    ("每季再平衡 SPY 60%＋IEF 40%", "#3B82F6", True),
-    ("9 檔等權重 每月再平衡", "#2CA02C", True),
-    ("動能 12-1 前 3", "#E4572E", True),
-    ("買進持有 QQQ 100%", "#E377C2", False),
-    ("買進持有 SPY 60%＋IEF 40%", "#8C564B", False),
-    ("門檻再平衡 ±5% SPY 60%＋IEF 40%", "#17BECF", False),
-    ("動能 12-1 前 3＋絕對動能（SHY）", "#9467BD", False),
+    ("每季再平衡 SPY 60%＋IEF 40%", BLUE, True),
+    ("9 檔等權重 每月再平衡", ORANGE, True),
+    ("動能 12-1 前 3", TEAL, True),
+    ("買進持有 QQQ 100%", ORANGE, False),
+    ("買進持有 SPY 60%＋IEF 40%", BLUE, False),
+    ("門檻再平衡 ±5% SPY 60%＋IEF 40%", BLUE, False),
+    ("動能 12-1 前 3＋絕對動能（SHY）", TEAL, False),
 ]
-EXTRA_COLORS = ["#BCBD22", "#F2A541", "#7F3C8D", "#11A579"]
+DASH, DOT = [6, 4], [2, 3]
+CURVE_DASHES = {
+    "買進持有 QQQ 100%": DASH,
+    "買進持有 SPY 60%＋IEF 40%": DASH,
+    "門檻再平衡 ±5% SPY 60%＋IEF 40%": DOT,
+    "動能 12-1 前 3＋絕對動能（SHY）": DASH,
+}
+EXTRA_COLORS = [BLUE, ORANGE, TEAL]  # 新版本多出的欄：同樣三色的虛線
 HINDSIGHT_SERIES = {"買進持有 QQQ 100%": "買進持有 QQQ 100%（事後挑選的標的）"}
 
 
@@ -102,6 +115,12 @@ def curve_options(columns) -> tuple[list[str], list[str], dict[str, str]]:
     colors = {c: known[c][0] if c in known else next(extra) for c in order}
     defaults = [c for c in order if c in known and known[c][1]]
     return defaults, [c for c in order if c not in defaults], colors
+
+
+def curve_dashes(shown: list[str]) -> dict[str, list[int]]:
+    """勾選的欄 → 線型：預設四條實線，其他（含新版本多出的欄）虛線。鍵用圖例上的名稱（含事後挑選的加註）。"""
+    defaults = {n for n, _, d in CURVE_SERIES if d}
+    return {HINDSIGHT_SERIES.get(c, c): ([] if c in defaults else CURVE_DASHES.get(c, DASH)) for c in shown}
 
 
 def selected_curves(wide: pd.DataFrame, shown: list[str], colors: dict[str, str]) -> tuple[pd.DataFrame, dict[str, str]]:
