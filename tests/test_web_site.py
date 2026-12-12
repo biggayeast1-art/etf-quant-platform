@@ -10,7 +10,7 @@ def test_footer_text_matches_design():
                           "本站為個人學習作品，作者不是證券投資顧問，內容不構成任何有價證券的推介或買賣建議；"
                           "作者與文中提到的 ETF 及其發行商沒有任何關係。")
     html = footer_html(FOOTER_LINES)
-    assert "<p>資料：Yahoo Finance、FRED、元大投信、中央銀行｜<a " in html
+    assert "<p>資料：Yahoo Finance（ETF 價格）、FRED（匯率 DEXTAUS、美元利率 DTB3）、中央銀行（商業本票利率）、元大投信（00646 淨值）｜<a " in html
     assert REPO_URL in html and "方法與原始碼（GitHub）" in html and "截至" not in html
 
 

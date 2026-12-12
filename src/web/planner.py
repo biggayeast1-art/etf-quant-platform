@@ -228,7 +228,7 @@ def route_note(amounts_low_tax: pd.DataFrame, fee: float, low_tax: float) -> str
     text = f"匯款費 NT${fee:,.0f} 時，大約每月投入數萬元以上，途徑 3 才划算；股息殖利率越高、投資越久，門檻越低。"
     dca = amounts_low_tax[amounts_low_tax["mode"] == "dca"]
     if len(dca) and all(winner(_xirrs(amounts_low_tax, a)) == "route1" for a in dca["amount"]):
-        text += f"若美國股息稅降到 {low_tax:.0%}，途徑 1 在任何金額都比較好。"
+        text += f"若美國股息稅降到 {low_tax:.0%}，途徑 1 在任何金額的成本都最低。"
     return text
 
 

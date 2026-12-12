@@ -91,7 +91,7 @@ def test_route_view_route3_wins():
 def test_route_note_last_sentence_only_when_data_confirms():
     yes = P.route_note(amounts(0.154, 0.146, 0.152), 800, 0.15)
     no = P.route_note(amounts(0.150, 0.146, 0.152), 800, 0.15)
-    assert yes.endswith("若美國股息稅降到 15%，途徑 1 在任何金額都比較好。")
+    assert yes.endswith("若美國股息稅降到 15%，途徑 1 在任何金額的成本都最低。")
     assert "降到" not in no and no.startswith("匯款費 NT$800 時")
 
 

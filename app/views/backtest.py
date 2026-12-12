@@ -7,11 +7,13 @@
 import pandas as pd
 import streamlit as st
 
+from app.market_data import ensure_market_data, show_backup_notice
 from app.ui import card_container, page_header, stop_page
 
 from src.backtest.market import load_market
 from src.backtest.robustness_report import full_start
 from src.data.rates import get_cp, get_dtb3
+from src.data.sync import price_path
 from src.research.snapshot import load as load_snapshot
 from src.screener.universe import load_etf_list
 from src.web import backtest as bt
@@ -22,9 +24,11 @@ FINDINGS_PAGE = "views/findings.py"
 EXECUTION_LABELS = {"next_open": "隔天開盤成交", "next_close": "隔天收盤成交"}
 
 
-@st.cache_resource(show_spinner="讀取價格與利率資料…")
-def resources():
+@st.cache_resource(show_spinner="讀取價格與利率資料…", max_entries=2)
+def resources(stamp: str):
+    """stamp：資料檔的最後修改時間，資料更新後重新讀取。"""
     etfs = load_etf_list()
+    etfs = etfs[[price_path(t).exists() for t in etfs.index]]  # 這次沒下載成功的 ETF 暫時不能選（不再逐檔重抓）
     market = load_market(list(etfs.index))
     return etfs, market, get_dtb3(), get_cp(), full_start(market)
 
@@ -32,12 +36,13 @@ def resources():
 @st.cache_data(show_spinner="回測中…", max_entries=50)
 def cached_run(inputs: bt.ToolInputs, data_end: str) -> bt.ToolRun:
     """同樣的輸入（含資料最後日期）只算一次。"""
-    etfs, market, *_ = resources()
+    etfs, market, *_ = resources(data_stamp)
     return bt.run_tool(inputs, market, list(etfs.index))
 
 
+sync_status, data_stamp = ensure_market_data(list(load_etf_list().index))
 try:
-    etfs, market, dtb3, cp, grid_start = resources()
+    etfs, market, dtb3, cp, grid_start = resources(data_stamp)
 except Exception as exc:  # 沒下載資料時告訴使用者怎麼做
     st.error(f"讀不到資料：{exc}\n\n請先執行 `.venv\\Scripts\\python -m src.data.update_all` 下載資料。")
     stop_page()
@@ -47,6 +52,7 @@ data_end = market.dates[-1]
 
 page_header("回測工具", "自選策略、期間和投入方式，和同樣投入方式的 SPY 比較，並計入手續費、匯率與股息預扣稅；"
                        f"訊號在收盤後產生，最快隔天成交。價格資料截至 {data_end:%Y-%m-%d}。")
+show_backup_notice(sync_status)
 
 with card_container("backtest"):
     c1, c2 = st.columns(2)

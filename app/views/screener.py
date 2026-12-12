@@ -6,6 +6,7 @@
 import pandas as pd
 import streamlit as st
 
+from app.market_data import ensure_market_data, show_backup_notice
 from app.ui import card_container, page_header, stop_page
 
 from src.screener.table import (
@@ -15,6 +16,7 @@ from src.screener.table import (
     filter_and_sort,
     load_screener,
 )
+from src.screener.universe import load_etf_list
 
 YEAR_OPTIONS = [3, 5, 10, 15, 20]
 SORT_OPTIONS = {
@@ -31,13 +33,15 @@ SORT_HINTS = {
 }
 
 
-@st.cache_data(show_spinner="計算中…")
-def cached_screener(years: int):
-    """同一個期間只算一次；切換幣別、類別、排序都不會重算。"""
-    return load_screener(years)
+@st.cache_data(show_spinner="計算中…", max_entries=20)
+def cached_screener(years: int, stamp: str):
+    """同一個期間只算一次；切換幣別、類別、排序都不會重算。stamp：資料檔的最後修改時間，資料更新後重算。"""
+    return load_screener(years, download_missing=False)
 
 
 page_header("美股 ETF 篩選器", "用同一段期間比較美股 ETF 的報酬、波動和最大跌幅，可以切換美元或新台幣計價。")
+sync_status, data_stamp = ensure_market_data(list(load_etf_list().index))
+show_backup_notice(sync_status)
 
 # ---------- 控制項 ----------
 with card_container("screener"):
@@ -49,7 +53,7 @@ with card_container("screener"):
         currency = "TWD" if currency_label == "新台幣" else "USD"
 
     try:
-        result = cached_screener(years)
+        result = cached_screener(years, data_stamp)
     except Exception as exc:  # 例如還沒下載資料又沒有網路：顯示怎麼解決，而不是一大段錯誤訊息
         st.error(
             f"讀不到資料：{exc}\n\n"

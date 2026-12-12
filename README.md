@@ -77,6 +77,8 @@ macOS／Linux 把 `.venv\Scripts\python` 換成 `.venv/bin/python`。完整指�
 | 美元無風險利率 | FRED 序列 DTB3（3 個月美國國庫券） | 日資料 |
 | 新台幣無風險利率 | 中央銀行商業本票 31～90 天次級市場利率（月平均） | 含少量信用風險，略高於真正的無風險利率；延後一個月使用 |
 
+匯率、美元利率、新台幣利率的備份檔放在 [`backup_data/`](backup_data/README.md)（進 Git）：網站即時下載失敗、本機也沒有檔案時才使用，頁面會標示「使用備份資料，截至某日」。出處：FRED 序列 [DEXTAUS](https://fred.stlouisfed.org/series/DEXTAUS)、[DTB3](https://fred.stlouisfed.org/series/DTB3)（Board of Governors of the Federal Reserve System）；[中央銀行](https://www.cbc.gov.tw/)開放資料 EG41M01。ETF 價格不做備份（Yahoo 的使用條款限制轉發）。
+
 計算上的限制：
 - 篩選器的報酬使用還原權值價格，**假設配息全額再投入、未扣股息預扣稅**，也未計手續費；回測工具與研究結論則計入成本與預扣稅。
 - ETF 清單以「今天仍存在、規模夠大」挑選，有**倖存者偏差**。
@@ -123,6 +125,7 @@ src/web/            網站用的計算（有單元測試）
 src/ml/             機器學習（階段 4，選做）
 app/                網站（Streamlit 多頁，只負責顯示）
 results/            研究結果固定版本（進 Git）
+backup_data/        匯率與利率的備份檔（進 Git；網站下載失敗時使用）
 tests/              單元測試
 docs/               專案計畫、操作說明、截圖
 ```

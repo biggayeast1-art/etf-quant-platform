@@ -12,5 +12,5 @@ DATA_DISCLAIMER = "以上是過去資料的整理，不代表未來的結果，�
 NOT_ADVICE = ("本站為個人學習作品，作者不是證券投資顧問，內容不構成任何有價證券的推介或買賣建議；"
               "作者與文中提到的 ETF 及其發行商沒有任何關係。")
 DISCLAIMER = DATA_DISCLAIMER + NOT_ADVICE  # 頁尾第一行；規劃工具在兩句之間插入通膨說明（見 planner.PLANNING_FOOTER）
-SOURCES = "資料：Yahoo Finance、FRED、元大投信、中央銀行"
+SOURCES = "資料：Yahoo Finance（ETF 價格）、FRED（匯率 DEXTAUS、美元利率 DTB3）、中央銀行（商業本票利率）、元大投信（00646 淨值）"
 FOOTER_LINES = (DISCLAIMER, SOURCES)  # 第二行後面由畫面接上「｜方法與原始碼（GitHub）」連結

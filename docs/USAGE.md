@@ -19,6 +19,8 @@ python -m venv .venv
 |---|---|
 | **更新全部資料**（清單內所有 ETF 價格＋匯率） | `.venv\Scripts\python -m src.data.update_all` |
 | 下載指定 ETF 價格 | `.venv\Scripts\python -m src.data.prices SPY QQQ VTI` |
+| 更新匯率與利率的備份檔（先執行 update_all；更新後 commit `backup_data/`） | `.venv\Scripts\python -m src.data.sync backup` |
+| 連網測試：批次下載和逐檔下載的價格是否一致（PowerShell） | `$env:ETF_NETWORK_TESTS=1; .venv\Scripts\python -m pytest tests/test_data_sync.py` |
 | 列出 ETF 清單 | `.venv\Scripts\python -m src.screener.universe` |
 | 下載清單內全部 ETF 價格 | `.venv\Scripts\python -m src.screener.universe --download` |
 | 下載匯率 | `.venv\Scripts\python -m src.data.fx` |

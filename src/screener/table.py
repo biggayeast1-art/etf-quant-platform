@@ -178,11 +178,18 @@ def filter_and_sort(
     return view.sort_values(sort_by, ascending=ascending, na_position="last", kind="stable")
 
 
-def load_screener(years: int) -> ScreenerResult:
-    """讀取本地資料（沒有才下載）並計算篩選表格。網頁會呼叫這個函式並快取結果。"""
+def load_screener(years: int, download_missing: bool = True) -> ScreenerResult:
+    """讀取本地資料（沒有才下載）並計算篩選表格。網頁會呼叫這個函式並快取結果。
+
+    download_missing=False：網站已先批次下載過（src/data/sync.py），還缺的檔案不再逐檔重抓，直接顯示沒有資料。"""
+    from src.data.prices import DEFAULT_DATA_DIR
+
     etf_list = load_etf_list()
     prices = {}
     for ticker in etf_list.index:
+        if not download_missing and not (DEFAULT_DATA_DIR / f"{ticker.upper()}.csv").exists():
+            prices[ticker] = pd.Series(dtype=float)
+            continue
         try:
             prices[ticker] = get_prices(ticker)["adj_close"]
         except Exception:  # 單檔下載或讀取失敗：該檔顯示「沒有價格資料」，不讓整頁壞掉
