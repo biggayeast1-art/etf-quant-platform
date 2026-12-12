@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>規劃工具</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F8FA}
+a{color:#1F5FA8;text-decoration:none}a:hover{color:#174A84}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="font-family: 'Noto Sans TC', system-ui, sans-serif; color: #1A1F2B; background: #F7F8FA; min-height: 100%">
+
+<header style="background: #FFFFFF; border-bottom: 1px solid #E3E6EC">
+<nav style="max-width: 1120px; margin: 0 auto; padding: 16px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px">
+<a href="Main.dc.html" style="font-weight: 700; font-size: 17px; color: #1A1F2B; margin-right: auto">美股 ETF 研究室<span style="font-weight: 400; color: #5B6475; font-size: 14px">｜台灣投資人視角</span></a>
+<a href="Main.dc.html" style="font-size: 15px; color: #3A4252">首頁</a>
+<a href="Planning.dc.html" style="font-size: 15px; color: #1F5FA8; font-weight: 700">規劃工具</a>
+<a href="#" style="font-size: 15px; color: #3A4252">回測工具</a>
+<a href="#" style="font-size: 15px; color: #3A4252">ETF 篩選器</a>
+<a href="#" style="font-size: 15px; color: #3A4252">研究方法</a>
+</nav>
+</header>
+
+<main style="max-width: 1120px; margin: 0 auto; padding: 48px 24px; display: flex; flex-direction: column; gap: 32px">
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h1 style="margin: 0; font-size: 34px; line-height: 1.3">每月定期定額的歷史結果</h1>
+<p style="margin: 0; font-size: 16px; line-height: 1.7; color: #5B6475">把 2000 年以來的每個月都當作一次開始投資，算出每一次最後的結果。新台幣計算，已扣手續費、稅與匯款費。</p>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 12px; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px 48px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 14px; font-weight: 500; color: #3A4252">每月投入</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #1F5FA8; background: #1F5FA8; color: #FFFFFF; font-size: 15px; font-weight: 700">1 萬</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #1A1F2B; font-size: 15px">2 萬</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #1A1F2B; font-size: 15px">3 萬</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #1A1F2B; font-size: 15px">5 萬</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #1A1F2B; font-size: 15px">10 萬</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #1A1F2B; font-size: 15px">20 萬</button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 14px; font-weight: 500; color: #3A4252">打算投資幾年</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #1A1F2B; font-size: 15px">1 年</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #1A1F2B; font-size: 15px">3 年</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #1A1F2B; font-size: 15px">5 年</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #1F5FA8; background: #1F5FA8; color: #FFFFFF; font-size: 15px; font-weight: 700">10 年</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #1A1F2B; font-size: 15px">15 年</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5DAE2; background: #FFFFFF; color: #1A1F2B; font-size: 15px">20 年</button>
+</div>
+</div>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 12px; padding: 32px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-size: 14px; font-weight: 500; color: #1F5FA8">① 結果範圍</p>
+<h2 style="margin: 0; font-size: 24px; line-height: 1.4">每月 1 萬、10 年共投入 120 萬，最後帳戶總值落在 113 萬～283 萬</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #3A4252">總值已包含投入的本金，是全部賣出、換回新台幣後拿到的錢。</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+<div style="background: #F7F8FA; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 14px; color: #5B6475">最差：2000 年 7 月開始</span>
+<span style="font-size: 30px; font-weight: 700">113 萬</span>
+<span style="font-size: 14px; color: #5B6475">比投入少 7 萬</span>
+</div>
+<div style="background: #E8F0FA; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 14px; color: #3A4252">中間</span>
+<span style="font-size: 30px; font-weight: 700; color: #1F5FA8">211 萬</span>
+<span style="font-size: 14px; color: #3A4252">比投入多 91 萬</span>
+</div>
+<div style="background: #F7F8FA; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 14px; color: #5B6475">最好：2016 年 6 月開始</span>
+<span style="font-size: 30px; font-weight: 700">283 萬</span>
+<span style="font-size: 14px; color: #5B6475">比投入多 163 萬</span>
+</div>
+<div style="background: #F7F8FA; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 14px; color: #5B6475">最後虧錢的比例</span>
+<span style="font-size: 30px; font-weight: 700">3%</span>
+<span style="font-size: 14px; color: #5B6475">202 個開始時間中有 7 個</span>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 14px">
+<h3 style="margin: 0; font-size: 17px">投資越久，範圍越往上移（帳戶總值是投入本金的幾倍）</h3>
+<div style="display: grid; grid-template-columns: 56px minmax(0, 1fr) 150px; gap: 12px; align-items: center; font-size: 13px; color: #5B6475">
+<span></span>
+<div style="position: relative; height: 18px"><span style="position: absolute; left: 0">0</span><span style="position: absolute; left: 20%; transform: translateX(-50%); color: #1A1F2B; font-weight: 500">1 倍＝剛好拿回本金</span><span style="position: absolute; left: 40%; transform: translateX(-50%)">2</span><span style="position: absolute; left: 60%; transform: translateX(-50%)">3</span><span style="position: absolute; left: 80%; transform: translateX(-50%)">4</span><span style="position: absolute; right: 0">5 倍</span></div>
+<span>壞／中／好</span>
+</div>
+<div style="display: grid; grid-template-columns: 56px minmax(0, 1fr) 150px; gap: 12px; align-items: center"><span style="font-size: 15px">1 年</span><div style="position: relative; height: 22px; background: #F0F2F5; border-radius: 4px"><div style="position: absolute; left: 20%; top: -4px; bottom: -4px; border-left: 2px dashed #9AA3B2"></div><div style="position: absolute; left: 18.4%; width: 4.2%; top: 4px; bottom: 4px; background: #9DB9DD; border-radius: 3px"></div><div style="position: absolute; left: 21.2%; top: 0; bottom: 0; width: 3px; background: #1F5FA8"></div></div><span style="font-size: 14px; color: #3A4252">0.92／1.06／1.13</span></div>
+<div style="display: grid; grid-template-columns: 56px minmax(0, 1fr) 150px; gap: 12px; align-items: center"><span style="font-size: 15px">3 年</span><div style="position: relative; height: 22px; background: #F0F2F5; border-radius: 4px"><div style="position: absolute; left: 20%; top: -4px; bottom: -4px; border-left: 2px dashed #9AA3B2"></div><div style="position: absolute; left: 19%; width: 7.8%; top: 4px; bottom: 4px; background: #9DB9DD; border-radius: 3px"></div><div style="position: absolute; left: 23.2%; top: 0; bottom: 0; width: 3px; background: #1F5FA8"></div></div><span style="font-size: 14px; color: #3A4252">0.95／1.16／1.34</span></div>
+<div style="display: grid; grid-template-columns: 56px minmax(0, 1fr) 150px; gap: 12px; align-items: center"><span style="font-size: 15px">5 年</span><div style="position: relative; height: 22px; background: #F0F2F5; border-radius: 4px"><div style="position: absolute; left: 20%; top: -4px; bottom: -4px; border-left: 2px dashed #9AA3B2"></div><div style="position: absolute; left: 19.4%; width: 11.2%; top: 4px; bottom: 4px; background: #9DB9DD; border-radius: 3px"></div><div style="position: absolute; left: 26.4%; top: 0; bottom: 0; width: 3px; background: #1F5FA8"></div></div><span style="font-size: 14px; color: #3A4252">0.97／1.32／1.53</span></div>
+<div style="display: grid; grid-template-columns: 56px minmax(0, 1fr) 150px; gap: 12px; align-items: center; background: #F4F8FD; margin: 0 -8px; padding: 6px 8px; border-radius: 6px"><span style="font-size: 15px; font-weight: 700">10 年</span><div style="position: relative; height: 22px; background: #E6EAF0; border-radius: 4px"><div style="position: absolute; left: 20%; top: -4px; bottom: -4px; border-left: 2px dashed #9AA3B2"></div><div style="position: absolute; left: 18.8%; width: 28.2%; top: 4px; bottom: 4px; border: 2px solid #1F5FA8; box-sizing: border-box; border-radius: 3px"></div><div style="position: absolute; left: 35.2%; top: 0; bottom: 0; width: 3px; background: #1F5FA8"></div></div><span style="font-size: 14px; color: #1A1F2B; font-weight: 500">0.94／1.76／2.35</span></div>
+<div style="display: grid; grid-template-columns: 56px minmax(0, 1fr) 150px; gap: 12px; align-items: center"><span style="font-size: 15px">15 年</span><div style="position: relative; height: 22px; background: #F0F2F5; border-radius: 4px"><div style="position: absolute; left: 20%; top: -4px; bottom: -4px; border-left: 2px dashed #9AA3B2"></div><div style="position: absolute; left: 35.2%; width: 33.2%; top: 4px; bottom: 4px; border: 2px solid #1F5FA8; box-sizing: border-box; border-radius: 3px"></div><div style="position: absolute; left: 46.6%; top: 0; bottom: 0; width: 3px; background: #1F5FA8"></div></div><span style="font-size: 14px; color: #3A4252">1.76／2.33／3.42</span></div>
+<div style="display: grid; grid-template-columns: 56px minmax(0, 1fr) 150px; gap: 12px; align-items: center"><span style="font-size: 15px">20 年</span><div style="position: relative; height: 22px; background: #F0F2F5; border-radius: 4px"><div style="position: absolute; left: 20%; top: -4px; bottom: -4px; border-left: 2px dashed #9AA3B2"></div><div style="position: absolute; left: 40.6%; width: 51%; top: 4px; bottom: 4px; border: 2px solid #1F5FA8; box-sizing: border-box; border-radius: 3px"></div><div style="position: absolute; left: 62.8%; top: 0; bottom: 0; width: 3px; background: #1F5FA8"></div></div><span style="font-size: 14px; color: #3A4252">2.03／3.14／4.58</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 13px; color: #5B6475">
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="display: inline-block; width: 18px; height: 10px; background: #9DB9DD; border-radius: 2px"></span>1～5 年：所有開始時間中第 10～90 百分位</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="display: inline-block; width: 18px; height: 10px; border: 2px solid #1F5FA8; box-sizing: border-box; border-radius: 2px"></span>10 年以上：實際發生的最差～最好（歷史太短，不算機率）</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="display: inline-block; width: 3px; height: 14px; background: #1F5FA8"></span>中間</span>
+</div>
+</div>
+<p style="margin: 0; font-size: 14px; line-height: 1.7; color: #5B6475">這是過去發生過的結果，不是未來的機率。開始時間互相重疊：20 年期有 82 個開始時間，但只有約 1.3 段不重疊的歷史。資料從 2000 年開始，一開始就遇到兩次大跌，所以數字可能偏低。</p>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 12px; padding: 32px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-size: 14px; font-weight: 500; color: #1F5FA8">② 用哪種方式買</p>
+<h2 style="margin: 0; font-size: 24px; line-height: 1.4">每月 1 萬：選複委託買 VOO 就好</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #3A4252">金額小時，海外券商的匯款費會吃掉它少扣股息稅的好處。不過三種方式每年只差約 0.5 個百分點，比上面開始時間造成的差距小得多。</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
+<div style="border: 2px solid #1F5FA8; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<span style="align-self: flex-start; font-size: 12px; font-weight: 700; color: #FFFFFF; background: #1F5FA8; border-radius: 4px; padding: 2px 8px">建議</span>
+<span style="font-size: 17px; font-weight: 700">途徑 1｜複委託買 VOO</span>
+<span style="font-size: 14px; line-height: 1.6; color: #5B6475">在台灣券商下單，最簡單。股息被扣 30%。</span>
+<span style="font-size: 15px; font-weight: 500">基準</span>
+</div>
+<div style="border: 1px solid #E3E6EC; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 17px; font-weight: 700; margin-top: 26px">途徑 2｜台股買 00646</span>
+<span style="font-size: 14px; line-height: 1.6; color: #5B6475">用新台幣買，不用換匯。</span>
+<span style="font-size: 15px; font-weight: 500; color: #A4560C">每年少約 0.5 個百分點</span>
+</div>
+<div style="border: 1px solid #E3E6EC; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 17px; font-weight: 700; margin-top: 26px">途徑 3｜海外券商買 CSPX</span>
+<span style="font-size: 14px; line-height: 1.6; color: #5B6475">股息只扣 15%，但要自己匯款到國外。</span>
+<span style="font-size: 15px; font-weight: 500; color: #A4560C">每年少約 0.5 個百分點（每月 1 萬時）</span>
+</div>
+</div>
+<p style="margin: 0; font-size: 14px; line-height: 1.7; color: #5B6475">匯款費 NT$800 時，大約每月投入數萬元以上，途徑 3 才划算；股息殖利率越高、投資越久，門檻越低。若美國股息稅降到 15%，途徑 1 在任何金額都比較好。</p>
+</section>
+
+<section style="background: #FFF6E5; border: 1px solid #F0D9AE; border-radius: 12px; padding: 24px 28px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 18px; color: #6B4200">③ 遺產稅提醒：每月 1 萬，約 8.5 年後超過 6 萬美元</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #4A3A1E">直接持有美國 ETF（途徑 1）超過 6 萬美元，身故時超過的部分要繳 26%～40% 的美國遺產稅。台股 00646 和愛爾蘭註冊的 CSPX 不是美國資產，不受影響。這不會出現在報酬數字裡，但金額大時可能比每年零點幾個百分點的差距更重要。</p>
+</section>
+
+<details style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 12px; padding: 20px 24px">
+<summary style="font-size: 16px; font-weight: 500; cursor: pointer">看細節：三種途徑的完整數字、損益兩平範圍、計算方式</summary>
+<p style="margin: 12px 0 0; font-size: 14px; line-height: 1.7; color: #5B6475">（展開後放：各金額的途徑比較表、損益兩平的範圍與敏感度、年化報酬、資料與假設。完整方法在「研究方法」頁。）</p>
+</details>
+
+</main>
+
+<footer style="border-top: 1px solid #E3E6EC; background: #FFFFFF">
+<div style="max-width: 1120px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.7; color: #5B6475">
+<p style="margin: 0">以上是過去資料的整理，不代表未來的結果，也不構成投資建議。成本與稅率是目前的假設，套用在過去的資料上；金額為名目新台幣，未扣除通膨。</p>
+<p style="margin: 0">2010 年以前（VOO）與 2015 年以前（00646、CSPX）沒有實際資料，以 S&amp;P 500 ETF（SPY）推估｜<a href="#">方法與原始碼（GitHub）</a></p>
+</div>
+</footer>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":2080}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

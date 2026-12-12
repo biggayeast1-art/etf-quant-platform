@@ -1,6 +1,6 @@
-"""網站入口（2-8 起為多頁網站）：分成「工具」與「研究結論」兩類頁面。
+"""網站入口（3-4 起）：頂部導覽列五項——首頁、規劃工具、回測工具、ETF 篩選器、研究方法（下拉：研究結論、穩健性檢查）。
 
-各頁面在 app/views/；計算邏輯在 src/（方便測試），頁面只負責顯示。
+各頁面在 app/views/；計算邏輯在 src/（方便測試），頁面只負責顯示；共用樣式在 app/ui.py。
 啟動：.venv\\Scripts\\python -m streamlit run app/main.py
 """
 
@@ -9,23 +9,30 @@ from pathlib import Path
 
 import streamlit as st
 
-# 讓 streamlit 找得到專案根目錄底下的 src 套件
+# 讓 streamlit 找得到專案根目錄底下的 src、app 套件
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-VIEWS = Path(__file__).resolve().parent / "views"
+from app.ui import apply_style, footer  # noqa: E402  （要先把專案根目錄加進 sys.path）
 
-st.set_page_config(page_title="美股 ETF 量化平台（台灣投資人視角）", layout="wide")
+VIEWS = Path(__file__).resolve().parent / "views"
+SITE_TITLE = "美股 ETF 研究室｜台灣投資人視角"
+
+st.set_page_config(page_title=SITE_TITLE, layout="wide")
+apply_style()
 pages = {
-    "工具": [
-        st.Page(VIEWS / "screener.py", title="ETF 篩選器", default=True),
+    # 空白分組名稱：頂部導覽列直接顯示頁名；「研究方法」分組在頂部會變成下拉選單
+    "": [
+        st.Page(VIEWS / "home.py", title="首頁", default=True),
+        st.Page(VIEWS / "planning.py", title="規劃工具"),
         st.Page(VIEWS / "backtest.py", title="回測工具"),
-        st.Page(VIEWS / "planning.py", title="投資規劃（結果範圍與途徑）"),
+        st.Page(VIEWS / "screener.py", title="ETF 篩選器"),
     ],
-    "研究結論": [
+    "研究方法": [
         st.Page(VIEWS / "findings.py", title="研究結論"),
         st.Page(VIEWS / "robustness.py", title="穩健性檢查"),
     ],
 }
-st.navigation(pages).run()
+st.navigation(pages, position="top").run()
+footer()

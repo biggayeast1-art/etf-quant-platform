@@ -1,0 +1,27 @@
+# 網站主題（3-4，依 docs/design/DESIGN.md 第 2 節）。
+# 能用主題設定的都放這裡；主題做不到的（內容寬度、卡片內距）才用 app/ui.py 的少量 CSS。
+
+[theme]
+base = "light"
+primaryColor = "#1F5FA8"
+backgroundColor = "#F7F8FA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1A1F2B"
+linkColor = "#1F5FA8"
+borderColor = "#E3E6EC"
+showWidgetBorder = true
+dataframeBorderColor = "#E3E6EC"
+dataframeHeaderBackgroundColor = "#F7F8FA"
+baseRadius = "12px"
+buttonRadius = "8px"
+font = "Noto Sans TC:https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap, sans-serif"
+headingFont = "Noto Sans TC:https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap, sans-serif"
+baseFontSize = 15
+headingFontSizes = ["34px", "24px", "20px", "17px", "15px", "14px"]
+headingFontWeights = [700, 700, 700, 700, 500, 500]
+# 一頁一個主色；橘色只給途徑差距，灰色給基準線與次要資訊（不用紅綠區分途徑）
+chartCategoricalColors = ["#1F5FA8", "#C46A12", "#9AA3B2", "#5B6475", "#9DB9DD"]
+
+[client]
+# 訪客只看到必要的選單（不顯示 Deploy 等開發用按鈕）
+toolbarMode = "viewer"

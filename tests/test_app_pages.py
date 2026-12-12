@@ -146,7 +146,7 @@ def test_pages_work_without_data_folder(tmp_path):
         "root = os.path.normcase(os.path.realpath(sys.argv[1]))\n"
         "assert os.path.normcase(os.path.realpath(src.__file__)).startswith(root), src.__file__\n"
         "from streamlit.testing.v1 import AppTest\n"
-        "for name in ('planning', 'findings', 'robustness'):\n"
+        "for name in ('home', 'planning', 'findings', 'robustness'):\n"
         "    at = AppTest.from_file(os.path.join(sys.argv[1], 'app', 'views', name + '.py'), default_timeout=120).run()\n"
         "    if at.exception:\n"
         "        print('EXCEPTION', name, at.exception)\n"
@@ -161,3 +161,28 @@ def test_pages_work_without_data_folder(tmp_path):
     assert done.returncode == 0, done.stdout + done.stderr
     assert "OK" in done.stdout
     assert not (proj / "data").exists()  # 沒有任何頁面建立 data/（下載快取）
+
+
+# ---------- 3-4 網站架構：頂部導覽列五項 ----------
+def test_main_navigation_and_footer():
+    at = AppTest.from_file(str(MAIN), default_timeout=180).run()
+    assert not at.exception, at.exception
+    assert any("首頁內容製作中" in c.value for c in at.caption)  # 預設頁是首頁
+    assert any("方法與原始碼（GitHub）" in getattr(e, "proto", None).body for e in at.get("html")
+               if "ui-footer" in getattr(e, "proto", None).body)
+    for view in ("planning", "backtest", "screener", "findings", "robustness"):
+        page = AppTest.from_file(str(MAIN), default_timeout=180).run().switch_page(f"views/{view}.py").run()
+        assert not page.exception, (view, page.exception)
+
+
+def test_main_navigation_layout():
+    """五項：首頁、規劃工具、回測工具、ETF 篩選器，以及「研究方法」分組（研究結論、穩健性檢查）。"""
+    import ast
+    tree = ast.parse(MAIN.read_text(encoding="utf-8"))
+    pages = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "pages":
+            for k, v in zip(node.value.keys, node.value.values):
+                pages[k.value] = [kw.value.value for call in v.elts for kw in call.keywords if kw.arg == "title"]
+    assert pages == {"": ["首頁", "規劃工具", "回測工具", "ETF 篩選器"], "研究方法": ["研究結論", "穩健性檢查"]}
+    assert 'position="top"' in MAIN.read_text(encoding="utf-8")

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>首頁</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F8FA}
+a{color:#1F5FA8;text-decoration:none}a:hover{color:#174A84}
+</style>
+</helmet>
+<div style="font-family: 'Noto Sans TC', system-ui, sans-serif; color: #1A1F2B; background: #F7F8FA; min-height: 100%">
+
+<header style="background: #FFFFFF; border-bottom: 1px solid #E3E6EC">
+<nav style="max-width: 1120px; margin: 0 auto; padding: 16px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px">
+<a href="Main.dc.html" style="font-weight: 700; font-size: 17px; color: #1A1F2B; margin-right: auto">美股 ETF 研究室<span style="font-weight: 400; color: #5B6475; font-size: 14px">｜台灣投資人視角</span></a>
+<a href="Main.dc.html" style="font-size: 15px; color: #1F5FA8; font-weight: 700">首頁</a>
+<a href="Planning.dc.html" style="font-size: 15px; color: #3A4252">規劃工具</a>
+<a href="#" style="font-size: 15px; color: #3A4252">回測工具</a>
+<a href="#" style="font-size: 15px; color: #3A4252">ETF 篩選器</a>
+<a href="#" style="font-size: 15px; color: #3A4252">研究方法</a>
+</nav>
+</header>
+
+<main style="max-width: 1120px; margin: 0 auto; padding: 64px 24px 48px; display: flex; flex-direction: column; gap: 56px">
+
+<section style="display: flex; flex-direction: column; gap: 16px; max-width: 760px">
+<p style="margin: 0; font-size: 14px; font-weight: 500; color: #1F5FA8; letter-spacing: 0.04em">2000～2026 年資料｜新台幣計算｜已扣手續費與稅</p>
+<h1 style="margin: 0; font-size: 44px; line-height: 1.25; font-weight: 700">台灣人買美股 ETF，<br>該在意的是哪些事</h1>
+<p style="margin: 0; font-size: 18px; line-height: 1.7; color: #3A4252">我們用 2000 年以來的資料，回測台灣投資人常見的做法：用什麼策略、從哪裡買、什麼時候開始。</p>
+</section>
+
+<section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 20px">
+<article style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 20px; line-height: 1.5">什麼時候開始、放多久，影響最大</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.85; color: #3A4252">每月定期定額投資 10 年，起點選得好或不好，年化報酬可以差到 <strong style="font-size: 21px; color: #1F5FA8">17.6 個百分點</strong>；換成三種不同的購買途徑，差距只有 0.4～0.6 個百分點。</p>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 20px; line-height: 1.5">長期持有的成本，主要是股息稅</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.85; color: #3A4252">美國對股息預扣 30%，在被動投資的總成本裡占了 <strong style="font-size: 21px; color: #1F5FA8">84～97%</strong>。手續費、滑價和換匯加起來不到兩成，換一家券商省不了多少。</p>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 20px; line-height: 1.5">各種策略都沒有明顯贏過長期持有</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.85; color: #3A4252">股債 60/40、分散持有、動能輪動，和單純買進 S&amp;P 500 相比，把波動考慮進去後，差距 <strong style="font-size: 21px; color: #1F5FA8">小到和運氣分不出來</strong>。</p>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 20px; line-height: 1.5">金額大了，要留意美國遺產稅</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.85; color: #3A4252">直接持有美國 ETF 超過 <strong style="font-size: 21px; color: #1F5FA8">6 萬美元</strong>，身故時超過的部分要課 26%～40%。每月投入 1 萬元，大約 8.5 年就會超過。</p>
+</article>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E3E6EC; border-radius: 12px; padding: 36px 32px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 24px">投資 10 年，開始時間和購買途徑各差多少</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #5B6475">每月定期定額 NT$1 萬，年化報酬的差距（個百分點）。2000 年起每個月都當作一個開始時間，共 202 個。</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div style="display: grid; grid-template-columns: 220px minmax(0, 1fr) 72px; align-items: center; gap: 16px">
+<span style="font-size: 15px; font-weight: 500">最好與最差的開始時間</span>
+<div style="height: 28px; background: #F0F2F5; border-radius: 6px"><div style="width: 100%; height: 100%; background: #1F5FA8; border-radius: 6px"></div></div>
+<span style="font-size: 18px; font-weight: 700; color: #1F5FA8; text-align: right">17.6</span>
+</div>
+<div style="display: grid; grid-template-columns: 220px minmax(0, 1fr) 72px; align-items: center; gap: 16px">
+<span style="font-size: 15px">台股 00646 和複委託 VOO</span>
+<div style="height: 28px; background: #F0F2F5; border-radius: 6px"><div style="width: 3.5%; height: 100%; background: #C46A12; border-radius: 6px"></div></div>
+<span style="font-size: 18px; font-weight: 700; color: #A4560C; text-align: right">0.6</span>
+</div>
+<div style="display: grid; grid-template-columns: 220px minmax(0, 1fr) 72px; align-items: center; gap: 16px">
+<span style="font-size: 15px">海外券商 CSPX 和複委託 VOO</span>
+<div style="height: 28px; background: #F0F2F5; border-radius: 6px"><div style="width: 2.2%; height: 100%; background: #C46A12; border-radius: 6px"></div></div>
+<span style="font-size: 18px; font-weight: 700; color: #A4560C; text-align: right">0.4</span>
+</div>
+</div>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #3A4252">長期持續的投入，對結果的影響最大。</p>
+</section>
+
+<section style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; background: #E8F0FA; border-radius: 12px; padding: 32px">
+<div style="display: flex; flex-direction: column; gap: 6px; max-width: 640px">
+<h2 style="margin: 0; font-size: 22px">想看看自己的情況</h2>
+<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #3A4252">選擇每月投入的金額和打算投資的年數，就能看到歷史上的結果範圍，以及比較適合的購買途徑。</p>
+</div>
+<a href="Planning.dc.html" style="display: inline-flex; align-items: center; min-height: 48px; padding: 0 28px; background: #1F5FA8; color: #FFFFFF; border-radius: 8px; font-size: 16px; font-weight: 700">前往規劃工具</a>
+</section>
+
+</main>
+
+<footer style="border-top: 1px solid #E3E6EC; background: #FFFFFF">
+<div style="max-width: 1120px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.7; color: #5B6475">
+<p style="margin: 0">以上是過去資料的整理，不代表未來的結果，也不構成投資建議。成本與稅率是目前的假設，套用在過去的資料上。</p>
+<p style="margin: 0">資料：Yahoo Finance、FRED、元大投信、中央銀行｜價格截至 2026-11-27｜<a href="#">方法與原始碼（GitHub）</a></p>
+</div>
+</footer>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1680}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
