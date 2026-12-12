@@ -112,7 +112,7 @@ def test_planning_page_default_matches_design():
     for text in ("每月定期定額的歷史結果", "① 結果範圍", "每月 1 萬、10 年共投入 120 萬，最後帳戶總值落在 113 萬～283 萬",
                  "最差：2000 年 7 月開始", "最好：2016 年 6 月開始", "202 個開始時間中有 7 個",
                  "投資越久，範圍越往上移（帳戶總值是投入本金的幾倍）", "0.92／1.05／1.14", "0.94／1.76／2.35",
-                 "② 用哪種方式買", "每月 1 萬：選複委託買 VOO 就好", "每年少約 0.5 個百分點（每月 1 萬時）",
+                 "② 用哪種方式買", "每月 1 萬：歷史試算中，複委託買 VOO 的成本最低", "每年少約 0.5 個百分點（每月 1 萬時）",
                  "若美國股息稅降到 15%，途徑 1 在任何金額都比較好。",
                  "③ 遺產稅提醒：每月 1 萬，以 2015 年 12 月開始投資計算，約 8.4 年後超過 6 萬美元", "市場表現不同，需要的時間也會不同", "不是未來的機率", "20 年期有 82 個開始時間"):
         assert text in body, text
@@ -131,7 +131,7 @@ def test_planning_page_amount_changes_range_route_and_estate():
     assert "每月 5 萬：複委託買 VOO 和海外券商買 CSPX 差不多" in body  # 差距 < 0.1 個百分點
     assert "約 2.6 年後超過 6 萬美元" in body
     at.segmented_control(key="plan_amount").set_value(200_000.0).run()
-    assert "每月 20 萬：選海外券商買 CSPX 比較好" in html_text(at)
+    assert "每月 20 萬：歷史試算中，海外券商買 CSPX 的成本最低" in html_text(at)
 
 
 def test_planning_page_short_horizon_uses_bad_mid_good():

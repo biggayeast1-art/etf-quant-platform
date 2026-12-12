@@ -4,7 +4,7 @@
     - 結果範圍：results/ranges（途徑 1、每月 NT$1 萬、2000 年起每個月一個開始時間）。
       其他金額 = 每月 1 萬的倍數（帳戶總值 ÷ 投入）× 投入金額：3-4 第一輪驗證過，每月 1／5／20 萬的倍數最多差 0.0039 倍。
     - 1～5 年（不重疊的期間 >= 5 段）用第 10／50／90 百分位（壞／中／好）；10 年以上只列實際的最差／中間／最好與開始年月。
-    - 途徑建議、遺產稅：results/amounts（2015-12～2026-11 實際價格，各金額的三條途徑）。差距 < 0.1 個百分點寫「差不多」。
+    - 途徑比較、遺產稅：results/amounts（2015-12～2026-11 實際價格，各金額的三條途徑）。差距 < 0.1 個百分點寫「差不多」。
 """
 
 from __future__ import annotations
@@ -15,10 +15,11 @@ from dataclasses import dataclass
 import pandas as pd
 
 from src.web.planning import TIE_PP, winner
-from src.web.site import DISCLAIMER
+from src.web.site import DATA_DISCLAIMER, NOT_ADVICE
 
 BASE_AMOUNT = 10_000.0  # results/ranges 的定期定額金額
 ROUTES = ("route1", "route2", "route3")
+PICK_BADGE = "試算最佳"  # 卡片標籤：歷史試算的結果，不是推薦
 ROUTE_NAMES = {"route1": "複委託買 VOO", "route2": "台股買 00646", "route3": "海外券商買 CSPX"}
 ROUTE_DESC = {
     "route1": "在台灣券商下單，最簡單。股息被扣 30%。",
@@ -32,7 +33,7 @@ ESTATE_BODY = (
     "這不會出現在報酬數字裡，但金額大時可能比每年零點幾個百分點的差距更重要。"
 )
 PLANNING_FOOTER = (
-    DISCLAIMER.removesuffix("。") + "；金額為名目新台幣，未扣除通膨。",
+    DATA_DISCLAIMER.removesuffix("。") + "；金額為名目新台幣，未扣除通膨。" + NOT_ADVICE,
     "2010 年以前（VOO）與 2015 年以前（00646、CSPX）沒有實際資料，以 S&P 500 ETF（SPY）推估",
 )
 
@@ -163,7 +164,7 @@ class RouteCard:
     title: str
     desc: str
     delta: str
-    badge: str  # "建議"、"差不多" 或 ""
+    badge: str  # "試算最佳"、"差不多" 或 ""
     delta_is_gap: bool  # 差距用橘色文字；基準與差不多用一般文字
 
 
@@ -191,14 +192,13 @@ def route_view(amounts: pd.DataFrame, amount: float, tie_pp: float = TIE_PP) -> 
     spread = (max(x.values()) - min(x.values())) * 100
     label = amount_label(amount)
     rest = f"三種方式每年只差約 {spread:.1f} 個百分點，比上面開始時間造成的差距小得多。"
+    if best in ROUTES:  # 只描述歷史試算的結果，不用「建議」「選…就好」這類推薦字眼
+        headline = f"每月 {label}：歷史試算中，{ROUTE_NAMES[best]} 的成本最低"
     if best == "route1":
-        headline = f"每月 {label}：選複委託買 VOO 就好"
         body = "金額小時，海外券商的匯款費會吃掉它少扣股息稅的好處。不過" + rest
     elif best == "route3":
-        headline = f"每月 {label}：選海外券商買 CSPX 比較好"
         body = "金額大時，匯款費的占比變小，少扣股息稅的好處勝過匯款費。不過" + rest
     elif best == "route2":
-        headline = f"每月 {label}：選台股買 00646 比較好"
         body = "不過" + rest
     else:
         names = " 和".join(ROUTE_NAMES[k] for k in tied)  # 名稱都是中文開頭、英文結尾：英文與中文之間才空格
@@ -218,7 +218,7 @@ def route_view(amounts: pd.DataFrame, amount: float, tie_pp: float = TIE_PP) -> 
             delta, gap = f"每年{'多' if d > 0 else '少'}約 {abs(d):.1f} 個百分點", True
         if k == "route3":
             delta += f"（每月 {label}時）"
-        badge = "建議" if k == best else ("差不多" if k in tied else "")
+        badge = PICK_BADGE if k == best else ("差不多" if k in tied else "")
         cards.append(RouteCard(k, f"途徑 {k[-1]}｜{ROUTE_NAMES[k]}", ROUTE_DESC[k], delta, badge, gap))
     return RouteView(amount, best, headline, body, cards)
 

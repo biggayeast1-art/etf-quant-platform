@@ -6,7 +6,9 @@ from src.web.site import DISCLAIMER, FOOTER_LINES, REPO_URL
 
 def test_footer_text_matches_design():
     """設計圖的頁尾文字逐字照用；頁尾不放資料日期（各頁資料期間不同）。"""
-    assert DISCLAIMER == "以上是過去資料的整理，不代表未來的結果，也不構成投資建議。成本與稅率是目前的假設，套用在過去的資料上。"
+    assert DISCLAIMER == ("以上是過去資料的整理，不代表未來的結果，也不構成投資建議。成本與稅率是目前的假設，套用在過去的資料上。"
+                          "本站為個人學習作品，作者不是證券投資顧問，內容不構成任何有價證券的推介或買賣建議；"
+                          "作者與文中提到的 ETF 及其發行商沒有任何關係。")
     html = footer_html(FOOTER_LINES)
     assert "<p>資料：Yahoo Finance、FRED、元大投信、中央銀行｜<a " in html
     assert REPO_URL in html and "方法與原始碼（GitHub）" in html and "截至" not in html

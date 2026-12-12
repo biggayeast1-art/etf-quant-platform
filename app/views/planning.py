@@ -109,7 +109,7 @@ section1 = (
 
 # ---------- ② 用哪種方式買 ----------
 def route_card_html(c: P.RouteCard) -> str:
-    cls = {"建議": " ui-pick", "差不多": " ui-tie"}.get(c.badge, "")
+    cls = {P.PICK_BADGE: " ui-pick", "差不多": " ui-tie"}.get(c.badge, "")
     badge = f'<span class="ui-badge">{c.badge}</span>' if c.badge else ""
     return (f'<div class="ui-route{cls}">{badge}'
             f'<span class="ui-route-title{"" if c.badge else " ui-no-badge"}">{escape(c.title)}</span>'

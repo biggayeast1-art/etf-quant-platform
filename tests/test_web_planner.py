@@ -68,10 +68,10 @@ def amounts(r1, r2, r3, amount=10_000.0, exceed="2024-05-15"):
 
 def test_route_view_route1_wins():
     v = P.route_view(amounts(0.1514, 0.1463, 0.1461), 10_000)
-    assert v.best == "route1" and v.headline == "每月 1 萬：選複委託買 VOO 就好"
+    assert v.best == "route1" and v.headline == "每月 1 萬：歷史試算中，複委託買 VOO 的成本最低"
     assert "只差約 0.5 個百分點" in v.body
     assert [(c.delta, c.badge) for c in v.cards] == [
-        ("基準", "建議"), ("每年少約 0.5 個百分點", ""), ("每年少約 0.5 個百分點（每月 1 萬時）", "")]
+        ("基準", "試算最佳"), ("每年少約 0.5 個百分點", ""), ("每年少約 0.5 個百分點（每月 1 萬時）", "")]
 
 
 def test_route_view_tie_under_0_1pp():
@@ -84,8 +84,8 @@ def test_route_view_tie_under_0_1pp():
 
 def test_route_view_route3_wins():
     v = P.route_view(amounts(0.1515, 0.1463, 0.1528, 200_000.0), 200_000)
-    assert v.best == "route3" and v.headline == "每月 20 萬：選海外券商買 CSPX 比較好"
-    assert v.cards[2].delta == "每年多約 0.1 個百分點（每月 20 萬時）" and v.cards[2].badge == "建議"
+    assert v.best == "route3" and v.headline == "每月 20 萬：歷史試算中，海外券商買 CSPX 的成本最低"
+    assert v.cards[2].delta == "每年多約 0.1 個百分點（每月 20 萬時）" and v.cards[2].badge == "試算最佳"
 
 
 def test_route_note_last_sentence_only_when_data_confirms():
@@ -104,7 +104,18 @@ def test_estate_years_from_first_payment():
 
 
 def test_planning_footer():
-    assert P.PLANNING_FOOTER[0].endswith("套用在過去的資料上；金額為名目新台幣，未扣除通膨。")
+    assert "套用在過去的資料上；金額為名目新台幣，未扣除通膨。本站為個人學習作品" in P.PLANNING_FOOTER[0]
+    assert P.PLANNING_FOOTER[0].endswith("沒有任何關係。")
+
+
+def test_route_headline_has_no_recommendation_words():
+    """標題只描述歷史試算結果：任何途徑勝出都不出現「建議」「就好」「比較好」。"""
+    for xs, best in (((0.1528, 0.1463, 0.1515), "route1"), ((0.1463, 0.1528, 0.1515), "route2"),
+                     ((0.1463, 0.1515, 0.1528), "route3")):
+        v = P.route_view(amounts(*xs, 10_000.0), 10_000)
+        assert v.best == best and f"歷史試算中，{P.ROUTE_NAMES[best]} 的成本最低" in v.headline
+        assert not any(w in v.headline for w in ("建議", "就好", "比較好"))
+        assert [c.badge for c in v.cards].count("試算最佳") == 1
 
 
 def test_published_results_match_design():
@@ -116,6 +127,6 @@ def test_published_results_match_design():
     assert [t.note for t in v.tiles] == ["比投入少 7 萬", "比投入多 91 萬", "比投入多 163 萬", "202 個開始時間中有 7 個"]
     assert [r.text for r in P.multiple_rows(p.summary, 10)] == [
         "0.92／1.05／1.14", "0.95／1.16／1.34", "0.97／1.32／1.53", "0.94／1.76／2.35", "1.76／2.33／3.42", "2.03／3.14／4.58"]
-    assert P.route_view(p.amounts[0.30], 10_000).headline == "每月 1 萬：選複委託買 VOO 就好"
+    assert P.route_view(p.amounts[0.30], 10_000).headline == "每月 1 萬：歷史試算中，複委託買 VOO 的成本最低"
     assert P.estate_title(p.amounts[0.30], p.manifests["amounts"], 10_000) == "③ 遺產稅提醒：每月 1 萬，以 2015 年 12 月開始投資計算，約 8.4 年後超過 6 萬美元"
     assert "20 年期有 82 個開始時間，但只有約 1.3 段" in P.overlap_note(p.summary)
